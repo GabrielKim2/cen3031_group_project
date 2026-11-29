@@ -64,8 +64,19 @@ permanently locked. The mock API locks for 60 seconds so the demo is quick.
 | GET    | `/tournaments/:id/rounds/current`          | none                            | `200` `Round`                  |
 | POST   | `/tournaments/:id/matches/:matchId/result` | `MatchResult` (organizer token) | `200` `Round`                  |
 
-Creating a tournament requires an organizer token. `organizerId` is set by
-the server from the token, not sent by the client.
+Creating a tournament requires an organizer token (`401` without one, `403`
+for a player). `organizerId` is set by the server from the token, not sent by
+the client; `status` always starts `"upcoming"` and the roster starts empty.
+The response is the new tournament with `players: []`. Implemented in
+`server/` (PBI-10), as is `GET /tournaments/:id`, which returns `404` for an
+unknown id.
+
+`CreateTournamentInput`: `name` (3–120 chars), `format`, `capacity` (a whole
+number from 2 to 256, sent as a number), `venue` (1–120 chars), `date`
+(`YYYY-MM-DD`, today or later in the server's time zone), `time` (`"6:30 PM"`
+form), `fee` (1–20 chars, e.g. `"$10"` or `"Free"`), `description` (optional,
+up to 1,000 chars). Text is trimmed. Invalid fields return `400` with a
+message for each one in `fields`.
 
 Registering and dropping act on the signed-in user (from the token), so the
 client sends no body. Both return the updated tournament with its roster, so
