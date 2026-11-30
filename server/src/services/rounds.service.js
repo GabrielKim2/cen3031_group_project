@@ -1,10 +1,16 @@
 // Business rules for running a tournament, from starting it onward. The pairing
 // itself is in pairing.js, which works on plain ids and knows nothing about the
 // database.
-import { Tournament, toTournamentJSON } from "../models/Tournament.js";
+import {
+  Tournament,
+  toPlayerJSON,
+  toRoundJSON,
+  toTournamentJSON,
+} from "../models/Tournament.js";
 import { AppError } from "../utils/AppError.js";
 import { isObjectId } from "../utils/objectId.js";
 import { pairRound } from "./pairing.js";
+import { computeStandings } from "./standings.js";
 
 // A tournament needs an opponent for someone in round 1.
 export const MIN_PLAYERS_TO_START = 2;
@@ -12,6 +18,29 @@ export const MIN_PLAYERS_TO_START = 2;
 const notFound = () => new AppError(404, "Tournament not found.");
 const alreadyStarted = () =>
   new AppError(409, "This tournament has already started.");
+
+const notStarted = () =>
+  new AppError(409, "The tournament hasn't started yet.");
+
+async function findOrFail(id) {
+  if (!isObjectId(id)) throw notFound();
+  const tournament = await Tournament.findById(id);
+  if (!tournament) throw notFound();
+  return tournament;
+}
+
+// Stored rounds hold ObjectIds. pairing.js and standings.js work on plain
+// strings, where === and Map lookups compare the text.
+function withPlainIds(rounds) {
+  return rounds.map(({ number, matches }) => ({
+    number,
+    matches: matches.map(({ player1, player2, result }) => ({
+      player1: String(player1),
+      player2: player2 && String(player2),
+      result,
+    })),
+  }));
+}
 
 // Turns pairRound()'s pairs into a round to store: numbers the tables, and
 // records a bye as a 2-0 win, since nobody will ever report it.
@@ -32,9 +61,7 @@ function buildRound(number, pairs) {
  * Returns the tournament with its roster.
  */
 export async function startTournament(id, user) {
-  if (!isObjectId(id)) throw notFound();
-  const tournament = await Tournament.findById(id);
-  if (!tournament) throw notFound();
+  const tournament = await findOrFail(id);
 
   // requireRole already checked that the user is an organizer. This checks
   // that they are the organizer of this event.
@@ -79,4 +106,38 @@ export async function startTournament(id, user) {
     throw new AppError(409, "The player list just changed. Please try again.");
   }
   return toTournamentJSON(started, { withPlayers: true });
+}
+
+/** GET /api/tournaments/:id/rounds/current: the latest round's pairings. */
+export async function getCurrentRound(id) {
+  const tournament = await findOrFail(id);
+  if (!tournament.rounds.length) throw notStarted();
+
+  await tournament.populate(
+    "rounds.matches.player1 rounds.matches.player2",
+    "displayName",
+  );
+  return toRoundJSON(tournament.rounds.at(-1));
+}
+
+/**
+ * GET /api/tournaments/:id/standings: every player, best first. Calculated
+ * from the results each time, so it can't disagree with them.
+ */
+export async function getStandings(id) {
+  const tournament = await findOrFail(id);
+  if (!tournament.rounds.length) throw notStarted();
+
+  const standings = computeStandings(
+    tournament.players.map(String),
+    withPlainIds(tournament.rounds),
+  );
+
+  // computeStandings returns ids. Swap each for the player's public details.
+  await tournament.populate("players", "displayName");
+  const byId = new Map(tournament.players.map((p) => [p.id, p]));
+  return standings.map(({ playerId, ...record }) => ({
+    player: toPlayerJSON(byId.get(playerId)),
+    ...record,
+  }));
 }

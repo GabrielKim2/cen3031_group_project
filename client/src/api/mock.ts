@@ -12,6 +12,7 @@ import type {
   Player,
   RegisterInput,
   Round,
+  Standing,
   Tournament,
   TournamentFilters,
   User,
@@ -313,6 +314,32 @@ export const mockApi = {
     await delay();
     findTournament(id);
     return copyRound(currentRound(id));
+  },
+
+  // Match points only; the server also applies the Swiss tiebreakers.
+  async getStandings(id: string): Promise<Standing[]> {
+    await delay();
+    const players = findTournament(id).players ?? [];
+    const { matches } = currentRound(id);
+    const standings = players.map((player) => {
+      const row = { player: { ...player }, wins: 0, losses: 0, draws: 0 };
+      for (const { player1, player2, result } of matches) {
+        if (!result) continue;
+        const diff = result.wins1 - result.wins2;
+        const mine =
+          player.id === player1.id
+            ? diff
+            : player.id === player2?.id
+              ? -diff
+              : null;
+        if (mine === null) continue;
+        if (mine > 0) row.wins += 1;
+        else if (mine < 0) row.losses += 1;
+        else row.draws += 1;
+      }
+      return { ...row, points: row.wins * 3 + row.draws };
+    });
+    return standings.sort((a, b) => b.points - a.points);
   },
 
   async reportResult(

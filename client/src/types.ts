@@ -67,6 +67,16 @@ export type Round = {
   matches: Match[];
 };
 
+/** One player's record so far. Lists of these are sorted best first. */
+export type Standing = {
+  player: Player;
+  /** Match points: 3 per win, 1 per draw. */
+  points: number;
+  wins: number;
+  losses: number;
+  draws: number;
+};
+
 export type CreateTournamentInput = Pick<
   Tournament,
   | "name"

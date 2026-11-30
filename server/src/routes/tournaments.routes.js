@@ -1,8 +1,10 @@
 import { Router } from "express";
 import {
   create,
+  currentRound,
   list,
   show,
+  standings,
   start,
 } from "../controllers/tournaments.controller.js";
 import { requireAuth } from "../middleware/requireAuth.js";
@@ -28,3 +30,8 @@ tournamentsRouter.post(
   requireRole("organizer"),
   start,
 );
+
+// Anyone can follow an event. ":id" matches one path segment only, so these
+// longer paths never reach "/:id" above.
+tournamentsRouter.get("/:id/rounds/current", currentRound);
+tournamentsRouter.get("/:id/standings", standings);

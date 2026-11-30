@@ -303,6 +303,25 @@ describe("reporting results", () => {
     expect(bye?.result).toEqual({ wins1: 2, wins2: 0, draws: 0 });
   });
 
+  it("ranks players by the results so far, counting a bye as a win", async () => {
+    const event = await startedTournament(3);
+    const [first, bye] = (await mockApi.getCurrentRound(event.id)).matches;
+    await mockApi.reportResult(event.id, first.id, {
+      wins1: 1,
+      wins2: 1,
+      draws: 1,
+    });
+    const standings = await mockApi.getStandings(event.id);
+    expect(standings.map((s) => s.points)).toEqual([3, 1, 1]);
+    expect(standings[0]).toEqual({
+      player: bye.player1,
+      points: 3,
+      wins: 1,
+      losses: 0,
+      draws: 0,
+    });
+  });
+
   it("has no round before the tournament starts", async () => {
     await signUp({ role: "organizer" });
     const event = await mockApi.createTournament({
