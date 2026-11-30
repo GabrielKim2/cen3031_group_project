@@ -398,6 +398,100 @@ describe("reporting results", () => {
   });
 });
 
+// The mock waits 250 ms per call, and these tests play several rounds.
+describe("advancing rounds", { timeout: 20_000 }, () => {
+  // Starts a tournament, leaving its organizer signed in.
+  async function startedTournament(playerCount: number) {
+    const organizer = await signUp({ role: "organizer" });
+    const event = await mockApi.createTournament({
+      name: "Rounds Test",
+      format: "Standard",
+      date: "2099-06-01",
+      time: "7:00 PM",
+      venue: "Test Store",
+      capacity: 8,
+      fee: "Free",
+      description: "",
+    });
+    for (let i = 0; i < playerCount; i++) {
+      await signUp();
+      await mockApi.registerForTournament(event.id);
+    }
+    setAuthToken(`mock-token-${organizer.id}`);
+    await mockApi.startTournament(event.id);
+    return event;
+  }
+
+  // Player 1 wins every match in the current round. Returns that round.
+  async function reportAll(id: string) {
+    const round = await mockApi.getCurrentRound(id);
+    const result = { wins1: 2, wins2: 0, draws: 0 };
+    for (const match of round.matches.filter((m) => m.player2)) {
+      await mockApi.reportResult(id, match.id, result);
+    }
+    return round;
+  }
+
+  it("won't advance until every match has a result", async () => {
+    const event = await startedTournament(4);
+    await expectApiError(mockApi.advanceRound(event.id), 409);
+    expect((await mockApi.getCurrentRound(event.id)).number).toBe(1);
+  });
+
+  it("pairs winners together and counts results from every round", async () => {
+    const event = await startedTournament(4);
+    const first = await reportAll(event.id);
+    const next = await mockApi.advanceRound(event.id);
+    expect(next.status).toBe("in_progress");
+
+    const second = await mockApi.getCurrentRound(event.id);
+    expect(second).toMatchObject({ number: 2, totalRounds: 2 });
+    const winners = first.matches.map((m) => m.player1.id).sort();
+    const { player1, player2 } = second.matches[0];
+    expect([player1.id, player2!.id].sort()).toEqual(winners);
+
+    await reportAll(event.id);
+    const standings = await mockApi.getStandings(event.id);
+    expect(standings.map((s) => s.points)).toEqual([6, 3, 3, 0]);
+  });
+
+  it("gives the bye to a different player each round", async () => {
+    const event = await startedTournament(5);
+    const byes = new Set<string>();
+    for (let i = 0; i < 3; i++) {
+      const round = await reportAll(event.id);
+      byes.add(round.matches.find((m) => !m.player2)!.player1.id);
+      await mockApi.advanceRound(event.id);
+    }
+    expect(byes.size).toBe(3);
+  });
+
+  it("completes after the last round, then locks results", async () => {
+    const event = await startedTournament(2);
+    const round = await reportAll(event.id);
+    expect(round.totalRounds).toBe(1);
+    const finished = await mockApi.advanceRound(event.id);
+    expect(finished.status).toBe("completed");
+
+    // The last round and the standings can still be read.
+    expect((await mockApi.getCurrentRound(event.id)).number).toBe(1);
+    expect(await mockApi.getStandings(event.id)).toHaveLength(2);
+    await expectApiError(mockApi.advanceRound(event.id), 409);
+    const result = { wins1: 0, wins2: 2, draws: 0 };
+    await expectApiError(
+      mockApi.reportResult(event.id, round.matches[0].id, result),
+      409,
+    );
+  });
+
+  it("lets only the tournament's organizer advance", async () => {
+    const event = await startedTournament(2);
+    await reportAll(event.id);
+    await signUp({ role: "organizer" });
+    await expectApiError(mockApi.advanceRound(event.id), 403);
+  });
+});
+
 describe("listing tournaments", () => {
   it("filters by format, status, and organizer, soonest first", async () => {
     const organizer = await signUp({ role: "organizer" });

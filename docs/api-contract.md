@@ -118,6 +118,15 @@ draw, then the Swiss tiebreakers (opponents' match-win %, game-win %,
 opponents' game-win %). A bye counts as a win as soon as its round is paired.
 Implemented in `server/` (PBI-21). The mock ranks by points only.
 
+**Proposed, not in `server/` yet (PBI-28/29):**
+`POST /tournaments/:id/rounds/next` (organizer token) returns `200` with
+`Tournament` + `players`. It sends no body. If there are rounds left, it pairs
+the next one, which `/tournaments/:id/rounds/current` then returns. After the
+last round, it sets `status` to `"completed"` instead, and the standings become
+final. It fails with `403` for anyone but that tournament's organizer, and
+`409` before the tournament starts, after it is completed, or while any match
+in the current round has no result. The frontend and mock already use it.
+
 Reporting a result is organizer only (`403` for anyone but that tournament's
 organizer) and returns the updated round. Reporting again replaces the result,
 so organizers can correct mistakes. Only matches in the current round can be
@@ -134,7 +143,12 @@ and drawn games).
 `player2` is `null` for a bye), `result` (`MatchResult`, or `null` until
 reported).
 
-`Round`: `number` (1, 2, …), `matches` (`Match[]`).
+`Round`: `number` (1, 2, …), `matches` (`Match[]`), and `totalRounds`
+(proposed with `rounds/next`; optional until the server sends it). The mock
+uses the base-2 logarithm of the player count, rounded up: 1 round for 2
+players, 2 for 3–4, 3 for 5–8. With it, the page shows "Round 1 of 3" and
+labels the last button "Finish tournament". Without it, the page shows
+"Round 1" and "Next round".
 
 `Standing`: `player` (`{ id, displayName }`), `points`, `wins`, `losses`,
 `draws`.

@@ -3,6 +3,7 @@
 // mock and live mode. Accounts are saved in this browser's localStorage so a
 // demo session survives a reload; tournaments reset. Nothing here is secure.
 import { sampleTournaments, today } from "../data/events";
+import { allReported, isLastRound } from "../data/rounds";
 import type {
   AuthResponse,
   CreateTournamentInput,
@@ -77,25 +78,80 @@ const registrationClosed = () =>
     409,
   );
 
-// The current round per tournament id. Round 1 pairs players in sign-up order
-// as a placeholder until the Swiss pairing logic (PBI-17) replaces it.
-const rounds = new Map<string, Round>();
+// Every round so far per tournament id; the last one is the current round.
+const rounds = new Map<string, Round[]>();
 const BYE_RESULT: MatchResult = { wins1: 2, wins2: 0, draws: 0 };
 
-function pairRoundOne(players: Player[]): Round {
-  const matches: Match[] = [];
-  for (let i = 0; i < players.length; i += 2) {
-    const player2 = players[i + 1] ?? null;
-    matches.push({
+/**
+ * Pairs `players` (best first) for the next round. A simple stand-in for the
+ * server's Swiss pairing: each player meets the closest-ranked player they
+ * haven't played, and the lowest-ranked player without a bye gets the bye.
+ * If only rematches are left, it allows one.
+ */
+function pairNextRound(players: Player[], previous: Round[]): Round {
+  const played = previous.flatMap((r) => r.matches);
+  const hadBye = (p: Player) =>
+    played.some((m) => !m.player2 && m.player1.id === p.id);
+  const havePlayed = (a: Player, b: Player) =>
+    played.some(
+      (m) =>
+        (m.player1.id === a.id && m.player2?.id === b.id) ||
+        (m.player1.id === b.id && m.player2?.id === a.id),
+    );
+
+  const waiting = [...players];
+  let bye: Player | undefined;
+  if (waiting.length % 2) {
+    const lowestFirst = [...waiting].reverse();
+    bye = lowestFirst.find((p) => !hadBye(p)) ?? lowestFirst[0];
+    waiting.splice(waiting.indexOf(bye), 1);
+  }
+
+  const pairs: [Player, Player | null][] = [];
+  while (waiting.length) {
+    const player = waiting.shift()!;
+    const fresh = waiting.findIndex((p) => !havePlayed(player, p));
+    pairs.push([player, waiting.splice(Math.max(fresh, 0), 1)[0]]);
+  }
+  if (bye) pairs.push([bye, null]);
+
+  return {
+    number: previous.length + 1,
+    // Enough rounds to leave at most one undefeated player.
+    totalRounds: Math.ceil(Math.log2(players.length)),
+    matches: pairs.map(([player1, player2], i): Match => ({
       id: newId(),
-      table: matches.length + 1,
-      player1: players[i],
+      table: i + 1,
+      player1,
       player2,
       // An odd player out gets a bye, which counts as a 2–0 win.
       result: player2 ? null : { ...BYE_RESULT },
-    });
-  }
-  return { number: 1, matches };
+    })),
+  };
+}
+
+// Match points only; the server also applies the Swiss tiebreakers.
+function rankPlayers(players: Player[], played: Round[]): Standing[] {
+  const matches = played.flatMap((r) => r.matches);
+  const standings = players.map((player) => {
+    const row = { player: { ...player }, wins: 0, losses: 0, draws: 0 };
+    for (const { player1, player2, result } of matches) {
+      if (!result) continue;
+      const diff = result.wins1 - result.wins2;
+      const mine =
+        player.id === player1.id
+          ? diff
+          : player.id === player2?.id
+            ? -diff
+            : null;
+      if (mine === null) continue;
+      if (mine > 0) row.wins += 1;
+      else if (mine < 0) row.losses += 1;
+      else row.draws += 1;
+    }
+    return { ...row, points: row.wins * 3 + row.draws };
+  });
+  return standings.sort((a, b) => b.points - a.points);
 }
 
 function copyRound(round: Round): Round {
@@ -108,10 +164,15 @@ function copyRound(round: Round): Round {
   };
 }
 
+function roundsSoFar(tournamentId: string): Round[] {
+  const played = rounds.get(tournamentId);
+  if (!played) throw new ApiError("The tournament hasn't started yet.", 409);
+  return played;
+}
+
 function currentRound(tournamentId: string): Round {
-  const round = rounds.get(tournamentId);
-  if (!round) throw new ApiError("The tournament hasn't started yet.", 409);
-  return round;
+  const played = roundsSoFar(tournamentId);
+  return played[played.length - 1];
 }
 
 // A possible best-of-three result: whole numbers, at most 2 wins each, not
@@ -306,7 +367,38 @@ export const mockApi = {
       );
     }
     tournament.status = "in_progress";
-    rounds.set(id, pairRoundOne(tournament.players ?? []));
+    rounds.set(id, [pairNextRound(tournament.players ?? [], [])]);
+    return detail(tournament);
+  },
+
+  async advanceRound(id: string): Promise<Tournament> {
+    await delay();
+    const user = currentUser();
+    const tournament = findTournament(id);
+    if (tournament.organizerId !== user.id) {
+      throw new ApiError(
+        "Only this tournament's organizer can advance the round.",
+        403,
+      );
+    }
+    const played = roundsSoFar(id);
+    if (tournament.status === "completed") {
+      throw new ApiError("This tournament is over.", 409);
+    }
+    const round = currentRound(id);
+    if (!allReported(round)) {
+      throw new ApiError(
+        "Every match needs a result before the round can end.",
+        409,
+      );
+    }
+    if (isLastRound(round)) {
+      tournament.status = "completed";
+    } else {
+      const ranked = rankPlayers(tournament.players ?? [], played);
+      const players = ranked.map((s) => s.player);
+      played.push(pairNextRound(players, played));
+    }
     return detail(tournament);
   },
 
@@ -316,30 +408,10 @@ export const mockApi = {
     return copyRound(currentRound(id));
   },
 
-  // Match points only; the server also applies the Swiss tiebreakers.
   async getStandings(id: string): Promise<Standing[]> {
     await delay();
     const players = findTournament(id).players ?? [];
-    const { matches } = currentRound(id);
-    const standings = players.map((player) => {
-      const row = { player: { ...player }, wins: 0, losses: 0, draws: 0 };
-      for (const { player1, player2, result } of matches) {
-        if (!result) continue;
-        const diff = result.wins1 - result.wins2;
-        const mine =
-          player.id === player1.id
-            ? diff
-            : player.id === player2?.id
-              ? -diff
-              : null;
-        if (mine === null) continue;
-        if (mine > 0) row.wins += 1;
-        else if (mine < 0) row.losses += 1;
-        else row.draws += 1;
-      }
-      return { ...row, points: row.wins * 3 + row.draws };
-    });
-    return standings.sort((a, b) => b.points - a.points);
+    return rankPlayers(players, roundsSoFar(id));
   },
 
   async reportResult(
@@ -357,6 +429,9 @@ export const mockApi = {
       );
     }
     const round = currentRound(id);
+    if (tournament.status === "completed") {
+      throw new ApiError("This tournament is over.", 409);
+    }
     const match = round.matches.find((m) => m.id === matchId);
     if (!match) throw new ApiError("Match not found.", 404);
     if (!match.player2) {

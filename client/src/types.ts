@@ -64,6 +64,8 @@ export type Match = {
 
 export type Round = {
   number: number;
+  /** How many rounds the event has. Missing until the backend sends it. */
+  totalRounds?: number;
   matches: Match[];
 };
 

@@ -4,8 +4,8 @@ import { api, ApiError } from "../api";
 import { useApi } from "../api/useApi";
 import { useAuth } from "../auth/AuthContext";
 import LoadState from "../components/LoadState";
-import ReportResults from "../components/ReportResults";
 import { PageHeading } from "../components/PageHeading";
+import TournamentRounds from "../components/TournamentRounds";
 import { fullDate, today } from "../data/events";
 import type { Tournament, TournamentStatus } from "../types";
 import NotFound from "./NotFound";
@@ -73,6 +73,8 @@ function RegistrationPanel({
         Checking your account…
       </p>
     );
+  } else if (event.status === "completed") {
+    body = <p>This tournament is over.</p>;
   } else if (event.status !== "upcoming") {
     body = <p>This tournament has started, so registration is closed.</p>;
   } else if (closed) {
@@ -200,7 +202,7 @@ export default function TournamentDetail() {
   const { id = "" } = useParams();
   const { user } = useAuth();
   const result = useApi(() => api.getTournament(id), [id]);
-  // The copy returned by the last register/drop call, with the new roster.
+  // The latest copy, from the last action or refresh on this page.
   const [updated, setUpdated] = useState<Tournament | null>(null);
 
   if (
@@ -278,17 +280,18 @@ export default function TournamentDetail() {
           <p>No one has registered yet.</p>
         )}
       </section>
-      {event.status === "in_progress" && user?.id === event.organizerId && (
-        <ReportResults tournament={event} />
+      {event.status === "upcoming" ? (
+        <section className="panel section">
+          <h2>Pairings and standings</h2>
+          <p>These show up here once the first round starts.</p>
+        </section>
+      ) : (
+        <TournamentRounds
+          key={event.id}
+          tournament={event}
+          onChange={setUpdated}
+        />
       )}
-      <section className="panel section">
-        <h2>Pairings and standings</h2>
-        <p>
-          {event.status === "upcoming"
-            ? "These show up here once the first round starts."
-            : "Round 1 pairings will appear here."}
-        </p>
-      </section>
     </div>
   );
 }
