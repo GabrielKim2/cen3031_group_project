@@ -28,7 +28,8 @@ Registration uses `/users/register` to match Gabe's PBI-2 endpoint (SCRUM-5) and
 
 `/users/me/tournaments` returns the signed-in user's tournaments: the ones
 they organize, plus the ones they're registered for. Sorted by date, soonest
-first. Used by the profile page.
+first, without rosters. `401` without a token. Used by the profile page.
+Implemented in `server/` (PBI-38), as is `GET /tournaments` (PBI-13).
 
 Logout has no endpoint. Tokens are stateless JWTs, so the server keeps no
 session to delete: the client logs out by discarding its token. A copied token
@@ -63,6 +64,14 @@ permanently locked. The mock API locks for 60 seconds so the demo is quick.
 | POST   | `/tournaments/:id/start`                   | (organizer token)               | `200` `Tournament` + `players` |
 | GET    | `/tournaments/:id/rounds/current`          | none                            | `200` `Round`                  |
 | POST   | `/tournaments/:id/matches/:matchId/result` | `MatchResult` (organizer token) | `200` `Round`                  |
+
+`GET /tournaments` is public and returns every tournament, soonest date first,
+without rosters. Optional query filters narrow it, and several filters must all
+match: `format`, `status` (values as in `Tournament` below), and `organizer`
+(an organizer's user id), e.g. `/tournaments?status=upcoming&format=Modern`. An
+invalid or repeated filter returns `400` with a message in `fields`; unknown
+parameters are ignored; no matches returns `[]`. With no `status`, completed
+and past events are included.
 
 Creating a tournament requires an organizer token (`401` without one, `403`
 for a player). `organizerId` is set by the server from the token, not sent by

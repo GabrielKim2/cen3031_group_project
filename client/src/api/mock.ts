@@ -13,6 +13,7 @@ import type {
   RegisterInput,
   Round,
   Tournament,
+  TournamentFilters,
   User,
 } from "../types";
 import { ApiError, getAuthToken } from "./client";
@@ -210,9 +211,20 @@ export const mockApi = {
       .map(({ players: _players, ...summary }) => summary);
   },
 
-  async listTournaments(): Promise<Tournament[]> {
+  async listTournaments(
+    filters: TournamentFilters = {},
+  ): Promise<Tournament[]> {
     await delay();
-    return tournaments.map(({ players: _players, ...summary }) => summary);
+    const { format, status, organizer } = filters;
+    return tournaments
+      .filter(
+        (t) =>
+          (!format || t.format === format) &&
+          (!status || t.status === status) &&
+          (!organizer || t.organizerId === organizer),
+      )
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map(({ players: _players, ...summary }) => summary);
   },
 
   async getTournament(id: string): Promise<Tournament> {

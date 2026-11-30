@@ -1,4 +1,5 @@
 import { registerUser } from "../services/auth.service.js";
+import { listMyTournaments } from "../services/tournament.service.js";
 import { AppError } from "../utils/AppError.js";
 import { validateRegister } from "../validation/auth.validation.js";
 
@@ -12,4 +13,11 @@ export async function register(req, res) {
   }
   const session = await registerUser(value);
   res.status(201).json(session);
+}
+
+// GET /api/users/me/tournaments
+// "me" is whoever the token belongs to. The URL holds no user id, so there is
+// no way to ask for someone else's list.
+export async function myTournaments(req, res) {
+  res.json(await listMyTournaments(req.user));
 }

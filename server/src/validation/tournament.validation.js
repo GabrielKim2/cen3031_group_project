@@ -1,8 +1,14 @@
-// Checks the body of POST /api/tournaments. Same pattern as
+// Checks input to the /api/tournaments endpoints. Same pattern as
 // auth.validation.js: returns { value, errors }, where `value` holds only the
 // expected fields, cleaned up, and `errors` maps field names to messages.
-// Rules and messages mirror validate() in client/src/pages/Organizer.tsx.
-import { FORMATS, MAX_CAPACITY, MIN_CAPACITY } from "../models/Tournament.js";
+// The create rules mirror validate() in client/src/pages/Organizer.tsx.
+import {
+  FORMATS,
+  MAX_CAPACITY,
+  MIN_CAPACITY,
+  STATUSES,
+} from "../models/Tournament.js";
+import { isObjectId } from "../utils/objectId.js";
 
 // "6:30 PM": what the form's displayTime() sends.
 const TIME_PATTERN = /^(1[0-2]|[1-9]):[0-5]\d (AM|PM)$/;
@@ -109,4 +115,32 @@ export function validateCreateTournament(body) {
     value: { name, format, capacity, venue, date, time, fee, description },
     errors,
   };
+}
+
+// Checks the query string of GET /api/tournaments. Every filter is optional,
+// and `value` gets a key only for a filter that was sent: { status: undefined }
+// is not the same query as {}. The keys match the schema's field names, so the
+// service can use `value` as the database filter. Unknown keys are ignored.
+export function validateTournamentFilters(query) {
+  const { format, status, organizer } = query;
+  const value = {};
+  const errors = {};
+
+  // includes() compares with ===, so an array (a repeated key) never matches.
+  if (format !== undefined) {
+    if (FORMATS.includes(format)) value.format = format;
+    else errors.format = `Choose ${FORMATS.join(", ")}.`;
+  }
+
+  if (status !== undefined) {
+    if (STATUSES.includes(status)) value.status = status;
+    else errors.status = `Choose ${STATUSES.join(", ")}.`;
+  }
+
+  if (organizer !== undefined) {
+    if (isObjectId(organizer)) value.organizer = organizer;
+    else errors.organizer = "Use an organizer's id.";
+  }
+
+  return { value, errors };
 }

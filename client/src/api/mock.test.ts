@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { RegisterInput } from "../types";
+import type { RegisterInput, TournamentFilters } from "../types";
 import { ApiError, setAuthToken } from "./client";
 import { mockApi } from "./mock";
 
@@ -376,6 +376,37 @@ describe("reporting results", () => {
       mockApi.reportResult(event.id, bye.id, { wins1: 2, wins2: 0, draws: 0 }),
       409,
     );
+  });
+});
+
+describe("listing tournaments", () => {
+  it("filters by format, status, and organizer, soonest first", async () => {
+    const organizer = await signUp({ role: "organizer" });
+    const input = {
+      name: "Filter Event",
+      format: "Modern" as const,
+      time: "3:00 PM",
+      venue: "Test Store",
+      capacity: 16,
+      fee: "Free",
+      description: "",
+    };
+    const late = await mockApi.createTournament({
+      ...input,
+      date: "2099-05-02",
+    });
+    const soon = await mockApi.createTournament({
+      ...input,
+      date: "2099-05-01",
+    });
+
+    const ids = async (filters: TournamentFilters) =>
+      (await mockApi.listTournaments(filters)).map((t) => t.id);
+    const mine = { organizer: organizer.id };
+    expect(await ids(mine)).toEqual([soon.id, late.id]);
+    expect(await ids({ ...mine, format: "Standard" })).toEqual([]);
+    expect(await ids({ ...mine, status: "upcoming" })).toHaveLength(2);
+    expect(await ids({ ...mine, status: "completed" })).toEqual([]);
   });
 });
 
