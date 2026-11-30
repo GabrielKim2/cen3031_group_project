@@ -7,6 +7,7 @@ import type {
   MatchResult,
   RegisterInput,
   Round,
+  Standing,
   Tournament,
   TournamentFilters,
   User,
@@ -58,6 +59,9 @@ const liveApi = {
   /** The current round's pairings and results. 409 before the tournament starts. */
   getCurrentRound: (id: string) =>
     request<Round>(`/tournaments/${encodeURIComponent(id)}/rounds/current`),
+  /** Every player's record, best first. 409 before the tournament starts. */
+  getStandings: (id: string) =>
+    request<Standing[]>(`/tournaments/${encodeURIComponent(id)}/standings`),
   /** Organizer only. Records or corrects a result; returns the updated round. */
   reportResult: (id: string, matchId: string, result: MatchResult) =>
     request<Round>(

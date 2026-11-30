@@ -63,6 +63,7 @@ permanently locked. The mock API locks for 60 seconds so the demo is quick.
 | DELETE | `/tournaments/:id/registration`            | (token)                         | `200` `Tournament` + `players` |
 | POST   | `/tournaments/:id/start`                   | (organizer token)               | `200` `Tournament` + `players` |
 | GET    | `/tournaments/:id/rounds/current`          | none                            | `200` `Round`                  |
+| GET    | `/tournaments/:id/standings`               | none                            | `200` `Standing[]`             |
 | POST   | `/tournaments/:id/matches/:matchId/result` | `MatchResult` (organizer token) | `200` `Round`                  |
 
 `GET /tournaments` is public and returns every tournament, soonest date first,
@@ -107,6 +108,15 @@ which `/tournaments/:id/rounds/current` returns. Implemented in `server/`
 
 `/tournaments/:id/rounds/current` returns the current round's pairings and
 results. Anyone can read it. It fails with `409` before the tournament starts.
+After the last round it keeps returning that round. Implemented in `server/`
+(PBI-21).
+
+`/tournaments/:id/standings` returns every player's record, best first. Anyone
+can read it, and it fails with `409` before the tournament starts. It is
+calculated from the results reported so far: 3 points for a match win, 1 for a
+draw, then the Swiss tiebreakers (opponents' match-win %, game-win %,
+opponents' game-win %). A bye counts as a win as soon as its round is paired.
+Implemented in `server/` (PBI-21). The mock ranks by points only.
 
 Reporting a result is organizer only (`403` otherwise) and returns the updated
 round. Reporting again replaces the result, so organizers can correct
@@ -123,6 +133,9 @@ and drawn games).
 reported).
 
 `Round`: `number` (1, 2, …), `matches` (`Match[]`).
+
+`Standing`: `player` (`{ id, displayName }`), `points`, `wins`, `losses`,
+`draws`.
 
 `Tournament`: `id`, `name`, `format` (`"Standard"`, `"Modern"`,
 `"Commander"`), `date` (`YYYY-MM-DD`), `time`, `venue`, `capacity`,

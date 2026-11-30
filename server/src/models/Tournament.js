@@ -118,11 +118,29 @@ export function toTournamentJSON(t, { withPlayers = false } = {}) {
     organizerId: String(t.organizer._id ?? t.organizer),
     status: t.status,
   };
-  if (withPlayers) {
-    json.players = t.players.map((p) => ({
-      id: p.id,
-      displayName: p.displayName,
-    }));
-  }
+  if (withPlayers) json.players = t.players.map(toPlayerJSON);
   return json;
+}
+
+/** The public view of a user: no email, no role. */
+export function toPlayerJSON(user) {
+  return { id: user.id, displayName: user.displayName };
+}
+
+/** The contract's Round. Both players of each match must be populated. */
+export function toRoundJSON(round) {
+  return {
+    number: round.number,
+    matches: round.matches.map((m) => ({
+      id: m.id,
+      table: m.table,
+      player1: toPlayerJSON(m.player1),
+      player2: m.player2 && toPlayerJSON(m.player2),
+      result: m.result && {
+        wins1: m.result.wins1,
+        wins2: m.result.wins2,
+        draws: m.result.draws,
+      },
+    })),
+  };
 }

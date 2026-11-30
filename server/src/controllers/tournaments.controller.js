@@ -1,4 +1,8 @@
-import { startTournament } from "../services/rounds.service.js";
+import {
+  getCurrentRound,
+  getStandings,
+  startTournament,
+} from "../services/rounds.service.js";
 import {
   createTournament,
   getTournament,
@@ -37,4 +41,14 @@ export async function start(req, res) {
 // GET /api/tournaments/:id (public)
 export async function show(req, res) {
   res.json(await getTournament(req.params.id));
+}
+
+// GET /api/tournaments/:id/rounds/current (public)
+export async function currentRound(req, res) {
+  res.json(await getCurrentRound(req.params.id));
+}
+
+// GET /api/tournaments/:id/standings (public)
+export async function standings(req, res) {
+  res.json(await getStandings(req.params.id));
 }
