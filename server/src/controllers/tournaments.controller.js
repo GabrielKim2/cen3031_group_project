@@ -1,9 +1,22 @@
 import {
   createTournament,
   getTournament,
+  listTournaments,
 } from "../services/tournament.service.js";
 import { AppError } from "../utils/AppError.js";
-import { validateCreateTournament } from "../validation/tournament.validation.js";
+import {
+  validateCreateTournament,
+  validateTournamentFilters,
+} from "../validation/tournament.validation.js";
+
+// GET /api/tournaments?format=&status=&organizer= (public)
+export async function list(req, res) {
+  const { value, errors } = validateTournamentFilters(req.query);
+  if (Object.keys(errors).length) {
+    throw new AppError(400, "Please fix the tournament filters.", errors);
+  }
+  res.json(await listTournaments(value));
+}
 
 // POST /api/tournaments (organizers only; see tournaments.routes.js)
 export async function create(req, res) {

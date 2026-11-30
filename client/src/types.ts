@@ -79,6 +79,14 @@ export type CreateTournamentInput = Pick<
   | "description"
 >;
 
+/** Optional filters for GET /tournaments. Several filters must all match. */
+export type TournamentFilters = {
+  format?: MagicFormat;
+  status?: TournamentStatus;
+  /** An organizer's user id. */
+  organizer?: string;
+};
+
 export type RegisterInput = {
   displayName: string;
   email: string;

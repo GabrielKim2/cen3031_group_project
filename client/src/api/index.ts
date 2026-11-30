@@ -8,6 +8,7 @@ import type {
   RegisterInput,
   Round,
   Tournament,
+  TournamentFilters,
   User,
 } from "../types";
 import { apiMode, request } from "./client";
@@ -22,8 +23,15 @@ const liveApi = {
   me: () => request<{ user: User }>("/auth/me"),
   listMyTournaments: () =>
     request<Tournament[]>("/users/me/tournaments").then(normalizeTournaments),
-  listTournaments: () =>
-    request<Tournament[]>("/tournaments").then(normalizeTournaments),
+  /** All tournaments, soonest first, or only those matching the filters. */
+  listTournaments: (filters: TournamentFilters = {}) => {
+    // Leave out unset filters: URLSearchParams would send "undefined" as text.
+    const set = Object.entries(filters).filter(([, value]) => value);
+    const query = new URLSearchParams(set).toString();
+    return request<Tournament[]>(
+      query ? `/tournaments?${query}` : "/tournaments",
+    ).then(normalizeTournaments);
+  },
   getTournament: (id: string) =>
     request<Tournament>(`/tournaments/${encodeURIComponent(id)}`).then(
       normalizeTournament,
