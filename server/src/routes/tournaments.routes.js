@@ -3,6 +3,7 @@ import {
   create,
   currentRound,
   list,
+  nextRound,
   report,
   show,
   standings,
@@ -43,4 +44,12 @@ tournamentsRouter.post(
   requireAuth,
   requireRole("organizer"),
   report,
+);
+
+// Pairs the next round, or ends the event after the last one.
+tournamentsRouter.post(
+  "/:id/rounds/next",
+  requireAuth,
+  requireRole("organizer"),
+  nextRound,
 );

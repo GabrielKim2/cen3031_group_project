@@ -98,6 +98,53 @@ describe("POST /api/tournaments/:id/registration", () => {
     expect(res.body.error.message).toMatch(/full/i);
   });
 
+  // Runs `change` after the service has checked the tournament, right before it
+  // saves, so the race happens on every run.
+  function beforeSaving(change) {
+    const save = Tournament.updateOne.bind(Tournament);
+    vi.spyOn(Tournament, "updateOne").mockImplementationOnce(
+      async (...args) => {
+        await change();
+        return save(...args);
+      },
+    );
+  }
+
+  it("gives the last seat to only one of two players (409)", async () => {
+    const organizer = await signUp("organizer");
+    const [first, winner, late] = [
+      await signUp(),
+      await signUp(),
+      await signUp(),
+    ];
+    const t = await makeTournament(organizer, { capacity: 2 });
+    await register(first, t.id);
+
+    beforeSaving(() => register(winner, t.id).expect(201));
+    const res = await register(late, t.id);
+    expect(res.status).toBe(409);
+    expect(res.body.error.message).toMatch(/full/i);
+    const { players } = await Tournament.findById(t.id);
+    expect(players.map(String)).toEqual([first.user.id, winner.user.id]);
+  });
+
+  it("rejects registration if the tournament starts meanwhile (409)", async () => {
+    const organizer = await signUp("organizer");
+    const t = await makeTournament(organizer);
+    for (let i = 0; i < 2; i++) await register(await signUp(), t.id);
+
+    beforeSaving(() =>
+      request(app)
+        .post(`/api/tournaments/${t.id}/start`)
+        .set(auth(organizer))
+        .expect(200),
+    );
+    const res = await register(await signUp(), t.id);
+    expect(res.status).toBe(409);
+    expect(res.body.error.message).toMatch(/started/i);
+    expect((await Tournament.findById(t.id)).players).toHaveLength(2);
+  });
+
   it("rejects registration after the tournament has started (409)", async () => {
     const organizer = await signUp("organizer");
     const t = await makeTournament(organizer);

@@ -98,17 +98,103 @@ function MatchRow({
   );
 }
 
-/** Organizer-only panel for entering each table's result in the current round. */
+/**
+ * The button that ends a round. It asks first, because results can't be changed
+ * afterward.
+ */
+function AdvanceRound({
+  tournamentId,
+  round,
+  ready,
+  onAdvanced,
+}: {
+  tournamentId: string;
+  round: Round;
+  ready: boolean;
+  onAdvanced: (next: Tournament, nextRound: Round) => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+
+  const isLast = round.number >= round.totalRounds;
+  const action = isLast
+    ? "Finish tournament"
+    : `Start round ${round.number + 1}`;
+
+  async function advance() {
+    setPending(true);
+    setError("");
+    try {
+      const next = await api.advanceRound(tournamentId);
+      onAdvanced(next, await api.getCurrentRound(tournamentId));
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "Something went wrong. Please try again.",
+      );
+      setConfirming(false);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      {confirming && ready ? (
+        <div className="start-confirm" role="alert">
+          <p>
+            <strong>{action}?</strong> Round {round.number} results can't be
+            changed after this.
+          </p>
+          <div className="start-confirm-actions">
+            <button className="button" disabled={pending} onClick={advance}>
+              {pending ? "Saving…" : action}
+            </button>
+            <button
+              className="text-link"
+              disabled={pending}
+              onClick={() => setConfirming(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          className="button"
+          disabled={!ready}
+          onClick={() => setConfirming(true)}
+        >
+          {action}
+        </button>
+      )}
+    </>
+  );
+}
+
+/**
+ * Organizer-only panel for entering each table's result in the current round and
+ * moving on to the next one. Calls `onAdvance` with the updated tournament.
+ */
 export default function ReportResults({
   tournament,
+  onAdvance,
 }: {
   tournament: Tournament;
+  onAdvance: (next: Tournament) => void;
 }) {
   const result = useApi(
     () => api.getCurrentRound(tournament.id),
     [tournament.id],
   );
-  // The round returned by the last save, with that result filled in.
+  // The round from the last save or advance, newer than the one first loaded.
   const [updated, setUpdated] = useState<Round | null>(null);
 
   if (result.status !== "success") {
@@ -134,7 +220,9 @@ export default function ReportResults({
 
   return (
     <section className="panel section">
-      <h2>Report results: round {round.number}</h2>
+      <h2>
+        Report results: round {round.number} of {round.totalRounds}
+      </h2>
       <p>
         {reported} of {toReport.length} results reported. Scores are games won,
         in the order the players are listed.
@@ -149,6 +237,16 @@ export default function ReportResults({
           />
         ))}
       </ol>
+      <AdvanceRound
+        key={round.number}
+        tournamentId={tournament.id}
+        round={round}
+        ready={reported === toReport.length}
+        onAdvanced={(next, nextRound) => {
+          setUpdated(nextRound);
+          onAdvance(next);
+        }}
+      />
     </section>
   );
 }
