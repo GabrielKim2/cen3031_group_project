@@ -118,12 +118,14 @@ draw, then the Swiss tiebreakers (opponents' match-win %, game-win %,
 opponents' game-win %). A bye counts as a win as soon as its round is paired.
 Implemented in `server/` (PBI-21). The mock ranks by points only.
 
-Reporting a result is organizer only (`403` otherwise) and returns the updated
-round. Reporting again replaces the result, so organizers can correct
-mistakes. It fails with `404` for an unknown match, `409` for a bye (byes are
-recorded as a 2–0 win automatically), and `400` for a result that isn't
-possible in a best-of-three: each player has at most 2 wins, not both 2, and
-1 to 3 games in total.
+Reporting a result is organizer only (`403` for anyone but that tournament's
+organizer) and returns the updated round. Reporting again replaces the result,
+so organizers can correct mistakes. Only matches in the current round can be
+reported. It fails with `404` for any other match, `409` for a bye (byes are
+recorded as a 2–0 win automatically), before the tournament starts, after it is
+completed, or if the round ends at that same moment, and `400` for a result
+that isn't possible in a best-of-three: each player has at most 2 wins, not both
+2, and 1 to 3 games in total. Implemented in `server/` (PBI-24/26/27).
 
 `MatchResult`: `wins1`, `wins2`, `draws` (games won by player 1, by player 2,
 and drawn games).

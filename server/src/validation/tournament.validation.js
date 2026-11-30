@@ -144,3 +144,23 @@ export function validateTournamentFilters(query) {
 
   return { value, errors };
 }
+
+// Checks a reported MatchResult: the games each player won, and drawn games.
+// Same rules as isValidResult() in client/src/api/mock.ts. The 3-game limit also
+// rules out 2-2. Fewer games is fine: time can run out.
+export function validateMatchResult(body) {
+  const { wins1, wins2, draws } = body ?? {};
+  const errors = {};
+
+  const areCounts = [wins1, wins2, draws].every(
+    (n) => Number.isInteger(n) && n >= 0,
+  );
+  const games = wins1 + wins2 + draws;
+  if (!areCounts) {
+    errors.result = "Send wins1, wins2, and draws as whole numbers.";
+  } else if (wins1 > 2 || wins2 > 2 || games < 1 || games > 3) {
+    errors.result = "Use at most 2 wins each, and 1 to 3 games in total.";
+  }
+
+  return { value: { wins1, wins2, draws }, errors };
+}

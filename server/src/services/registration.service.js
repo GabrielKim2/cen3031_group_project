@@ -76,6 +76,12 @@ export async function dropPlayer(id, user) {
     throw new AppError(409, "You aren't registered for this tournament.");
   }
 
-  await Tournament.updateOne({ _id: id }, { $pull: { players: user.id } });
+  // Checks the status again as it saves. Without that, a drop landing just after
+  // the event starts would remove someone who is already paired in round 1.
+  const { matchedCount } = await Tournament.updateOne(
+    { _id: id, status: "upcoming" },
+    { $pull: { players: user.id } },
+  );
+  if (!matchedCount) throw new AppError(409, CLOSED);
   return withRoster(id);
 }

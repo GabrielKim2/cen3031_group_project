@@ -1,5 +1,5 @@
 import request from "supertest";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app.js";
 import { Tournament } from "../src/models/Tournament.js";
 
@@ -44,6 +44,10 @@ const register = (account, id) =>
   request(app).post(`/api/tournaments/${id}/registration`).set(auth(account));
 const drop = (account, id) =>
   request(app).delete(`/api/tournaments/${id}/registration`).set(auth(account));
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("POST /api/tournaments/:id/registration", () => {
   it("registers the signed-in player and returns the roster", async () => {
@@ -149,6 +153,34 @@ describe("DELETE /api/tournaments/:id/registration", () => {
     const res = await drop(player, t.id);
     expect(res.status).toBe(409);
     expect(res.body.error.message).toMatch(/started/i);
+  });
+
+  it("rejects a drop if the tournament starts meanwhile (409)", async () => {
+    const organizer = await signUp("organizer");
+    const players = [await signUp(), await signUp()];
+    const t = await makeTournament(organizer);
+    for (const p of players) await register(p, t.id);
+
+    // Starts the event after the service has checked that it is upcoming, right
+    // before it saves, so the race happens on every run.
+    const save = Tournament.updateOne.bind(Tournament);
+    vi.spyOn(Tournament, "updateOne").mockImplementationOnce(
+      async (...args) => {
+        await request(app)
+          .post(`/api/tournaments/${t.id}/start`)
+          .set(auth(organizer))
+          .expect(200);
+        return save(...args);
+      },
+    );
+    const res = await drop(players[0], t.id);
+    expect(res.status).toBe(409);
+    expect(res.body.error.message).toMatch(/started/i);
+
+    // Everyone who is paired is still on the roster.
+    const saved = await Tournament.findById(t.id);
+    expect(saved.status).toBe("in_progress");
+    expect(saved.players.map(String)).toEqual(players.map((p) => p.user.id));
   });
 
   it("frees the seat so someone else can register", async () => {

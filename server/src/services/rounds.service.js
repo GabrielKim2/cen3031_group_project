@@ -1,6 +1,7 @@
 // Business rules for running a tournament, from starting it onward. The pairing
 // itself is in pairing.js, which works on plain ids and knows nothing about the
 // database.
+import mongoose from "mongoose";
 import {
   Tournament,
   toPlayerJSON,
@@ -27,6 +28,23 @@ async function findOrFail(id) {
   const tournament = await Tournament.findById(id);
   if (!tournament) throw notFound();
   return tournament;
+}
+
+// requireRole already checked that the user is an organizer. This checks that
+// they are the organizer of this event.
+function requireOwner(tournament, user, action) {
+  if (String(tournament.organizer) !== user.id) {
+    throw new AppError(403, `Only this tournament's organizer can ${action}.`);
+  }
+}
+
+// The latest round, with its players' names, in the shape the API sends.
+async function currentRoundJSON(tournament) {
+  await tournament.populate(
+    "rounds.matches.player1 rounds.matches.player2",
+    "displayName",
+  );
+  return toRoundJSON(tournament.rounds.at(-1));
 }
 
 // Stored rounds hold ObjectIds. pairing.js and standings.js work on plain
@@ -63,11 +81,7 @@ function buildRound(number, pairs) {
 export async function startTournament(id, user) {
   const tournament = await findOrFail(id);
 
-  // requireRole already checked that the user is an organizer. This checks
-  // that they are the organizer of this event.
-  if (String(tournament.organizer) !== user.id) {
-    throw new AppError(403, "Only this tournament's organizer can start it.");
-  }
+  requireOwner(tournament, user, "start it");
   if (tournament.status !== "upcoming") throw alreadyStarted();
 
   const { players, capacity } = tournament;
@@ -112,12 +126,7 @@ export async function startTournament(id, user) {
 export async function getCurrentRound(id) {
   const tournament = await findOrFail(id);
   if (!tournament.rounds.length) throw notStarted();
-
-  await tournament.populate(
-    "rounds.matches.player1 rounds.matches.player2",
-    "displayName",
-  );
-  return toRoundJSON(tournament.rounds.at(-1));
+  return currentRoundJSON(tournament);
 }
 
 /**
@@ -140,4 +149,46 @@ export async function getStandings(id) {
     player: toPlayerJSON(byId.get(playerId)),
     ...record,
   }));
+}
+
+/**
+ * POST /api/tournaments/:id/matches/:matchId/result. Saves a result for a match
+ * in the current round. Reporting again replaces it, which is how mistakes are
+ * corrected. `result` is already validated. Returns the updated round.
+ */
+export async function reportResult(id, matchId, result, user) {
+  const tournament = await findOrFail(id);
+  requireOwner(tournament, user, "report results");
+
+  const { rounds, status } = tournament;
+  if (!rounds.length) throw notStarted();
+  if (status === "completed") {
+    throw new AppError(409, "This tournament is over.");
+  }
+
+  // Only the current round: later pairings were made from earlier results.
+  const r = rounds.length - 1;
+  const m = rounds[r].matches.findIndex((match) => match.id === matchId);
+  if (m === -1) throw new AppError(404, "Match not found.");
+  if (!rounds[r].matches[m].player2) {
+    throw new AppError(409, "A bye doesn't need a result.");
+  }
+
+  // Write this one result and nothing else, so two tables reported at the same
+  // moment don't undo each other. Save only if no round was added and the
+  // event didn't end since the read above. trusted() is needed because
+  // sanitizeFilter blocks operators like $size in filters.
+  const updated = await Tournament.findOneAndUpdate(
+    {
+      _id: id,
+      status: "in_progress",
+      rounds: mongoose.trusted({ $size: rounds.length }),
+    },
+    { [`rounds.${r}.matches.${m}.result`]: result },
+    { returnDocument: "after", runValidators: true },
+  );
+  if (!updated) {
+    throw new AppError(409, "This round just ended. Please reload the page.");
+  }
+  return currentRoundJSON(updated);
 }

@@ -3,6 +3,7 @@ import {
   create,
   currentRound,
   list,
+  report,
   show,
   standings,
   start,
@@ -35,3 +36,11 @@ tournamentsRouter.post(
 // longer paths never reach "/:id" above.
 tournamentsRouter.get("/:id/rounds/current", currentRound);
 tournamentsRouter.get("/:id/standings", standings);
+
+// Same guards as start. One endpoint both records and corrects a result.
+tournamentsRouter.post(
+  "/:id/matches/:matchId/result",
+  requireAuth,
+  requireRole("organizer"),
+  report,
+);
