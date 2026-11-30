@@ -10,7 +10,7 @@ import {
 } from "../models/Tournament.js";
 import { AppError } from "../utils/AppError.js";
 import { isObjectId } from "../utils/objectId.js";
-import { pairRound } from "./pairing.js";
+import { pairRound, totalRounds } from "./pairing.js";
 import { computeStandings } from "./standings.js";
 
 // A tournament needs an opponent for someone in round 1.
@@ -22,6 +22,7 @@ const alreadyStarted = () =>
 
 const notStarted = () =>
   new AppError(409, "The tournament hasn't started yet.");
+const alreadyOver = () => new AppError(409, "This tournament is over.");
 
 async function findOrFail(id) {
   if (!isObjectId(id)) throw notFound();
@@ -44,7 +45,10 @@ async function currentRoundJSON(tournament) {
     "rounds.matches.player1 rounds.matches.player2",
     "displayName",
   );
-  return toRoundJSON(tournament.rounds.at(-1));
+  return toRoundJSON(
+    tournament.rounds.at(-1),
+    totalRounds(tournament.players.length),
+  );
 }
 
 // Stored rounds hold ObjectIds. pairing.js and standings.js work on plain
@@ -84,19 +88,11 @@ export async function startTournament(id, user) {
   requireOwner(tournament, user, "start it");
   if (tournament.status !== "upcoming") throw alreadyStarted();
 
-  const { players, capacity } = tournament;
+  const { players } = tournament;
   if (players.length < MIN_PLAYERS_TO_START) {
     throw new AppError(
       409,
       `At least ${MIN_PLAYERS_TO_START} players need to register before the tournament can start.`,
-    );
-  }
-  // Registration adds a player and then takes them back out if that overfilled
-  // the event, so for a moment the roster can be too long to start with.
-  if (players.length > capacity) {
-    throw new AppError(
-      409,
-      "More players are registered than there are seats. Please try again.",
     );
   }
 
@@ -162,9 +158,7 @@ export async function reportResult(id, matchId, result, user) {
 
   const { rounds, status } = tournament;
   if (!rounds.length) throw notStarted();
-  if (status === "completed") {
-    throw new AppError(409, "This tournament is over.");
-  }
+  if (status === "completed") throw alreadyOver();
 
   // Only the current round: later pairings were made from earlier results.
   const r = rounds.length - 1;
@@ -177,18 +171,67 @@ export async function reportResult(id, matchId, result, user) {
   // Write this one result and nothing else, so two tables reported at the same
   // moment don't undo each other. Save only if no round was added and the
   // event didn't end since the read above. trusted() is needed because
-  // sanitizeFilter blocks operators like $size in filters.
+  // sanitizeFilter blocks operators like $size in filters. Adding 1 to __v,
+  // Mongoose's version number, tells advanceRound that a result changed.
   const updated = await Tournament.findOneAndUpdate(
     {
       _id: id,
       status: "in_progress",
       rounds: mongoose.trusted({ $size: rounds.length }),
     },
-    { [`rounds.${r}.matches.${m}.result`]: result },
+    {
+      $set: { [`rounds.${r}.matches.${m}.result`]: result },
+      $inc: { __v: 1 },
+    },
     { returnDocument: "after", runValidators: true },
   );
   if (!updated) {
     throw new AppError(409, "This round just ended. Please reload the page.");
   }
   return currentRoundJSON(updated);
+}
+
+/**
+ * POST /api/tournaments/:id/rounds/next. Pairs the next round, or completes the
+ * event if this was the last one. Returns the tournament with its roster.
+ */
+export async function advanceRound(id, user) {
+  const tournament = await findOrFail(id);
+  requireOwner(tournament, user, "start the next round");
+
+  const { players, rounds, status, __v } = tournament;
+  if (!rounds.length) throw notStarted();
+  if (status === "completed") throw alreadyOver();
+  if (rounds.at(-1).matches.some((match) => !match.result)) {
+    throw new AppError(409, "Report every result in this round first.");
+  }
+
+  // The roster is fixed once an event starts, so this never changes mid-event.
+  const isLastRound = rounds.length >= totalRounds(players.length);
+  const change = isLastRound
+    ? { $set: { status: "completed" } }
+    : {
+        $push: {
+          rounds: buildRound(
+            rounds.length + 1,
+            pairRound(players.map(String), withPlainIds(rounds)),
+          ),
+        },
+      };
+
+  // Save only if the version is still the one read above. Every reported result
+  // and every new round adds 1 to it, so this round can't be advanced twice,
+  // and the pairings always match the results they were made from.
+  const updated = await Tournament.findOneAndUpdate(
+    { _id: id, status: "in_progress", __v },
+    { ...change, $inc: { __v: 1 } },
+    { returnDocument: "after", runValidators: true },
+  ).populate("players", "displayName");
+  if (!updated) {
+    throw new AppError(
+      409,
+      "This round just changed. Please reload the page and try again.",
+    );
+  }
+  return toTournamentJSON(updated, { withPlayers: true });
 }

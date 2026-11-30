@@ -74,7 +74,13 @@ function RegistrationPanel({
       </p>
     );
   } else if (event.status !== "upcoming") {
-    body = <p>This tournament has started, so registration is closed.</p>;
+    body = (
+      <p>
+        This tournament has{" "}
+        {event.status === "completed" ? "finished" : "started"}, so registration
+        is closed.
+      </p>
+    );
   } else if (closed) {
     body = <p>This tournament has already taken place.</p>;
   } else if (!user && full) {
@@ -200,7 +206,7 @@ export default function TournamentDetail() {
   const { id = "" } = useParams();
   const { user } = useAuth();
   const result = useApi(() => api.getTournament(id), [id]);
-  // The copy returned by the last register/drop call, with the new roster.
+  // The copy returned by the last change made on this page.
   const [updated, setUpdated] = useState<Tournament | null>(null);
 
   if (
@@ -279,14 +285,14 @@ export default function TournamentDetail() {
         )}
       </section>
       {event.status === "in_progress" && user?.id === event.organizerId && (
-        <ReportResults tournament={event} />
+        <ReportResults tournament={event} onAdvance={setUpdated} />
       )}
       <section className="panel section">
         <h2>Pairings and standings</h2>
         <p>
           {event.status === "upcoming"
             ? "These show up here once the first round starts."
-            : "Round 1 pairings will appear here."}
+            : "Pairings and standings will appear here."}
         </p>
       </section>
     </div>

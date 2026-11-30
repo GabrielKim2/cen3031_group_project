@@ -563,7 +563,7 @@ textarea:hover {
 /* Organizer's result entry: one row per table. */
 .match-list {
   list-style: none;
-  margin: 0;
+  margin: 0 0 20px;
   padding: 0;
 }
 .match-row {
