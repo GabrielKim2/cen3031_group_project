@@ -68,6 +68,14 @@ const liveApi = {
       `/tournaments/${encodeURIComponent(id)}/matches/${encodeURIComponent(matchId)}/result`,
       { method: "POST", body: result },
     ),
+  /**
+   * Organizer only. Pairs the next round, or completes the event after the last
+   * one. 409 until every result is in. Returns the tournament with its roster.
+   */
+  advanceRound: (id: string) =>
+    request<Tournament>(`/tournaments/${encodeURIComponent(id)}/rounds/next`, {
+      method: "POST",
+    }).then(normalizeTournament),
 };
 
 export const api: typeof liveApi = apiMode === "live" ? liveApi : mockApi;

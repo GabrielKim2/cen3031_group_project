@@ -128,9 +128,10 @@ export function toPlayerJSON(user) {
 }
 
 /** The contract's Round. Both players of each match must be populated. */
-export function toRoundJSON(round) {
+export function toRoundJSON(round, totalRounds) {
   return {
     number: round.number,
+    totalRounds,
     matches: round.matches.map((m) => ({
       id: m.id,
       table: m.table,
