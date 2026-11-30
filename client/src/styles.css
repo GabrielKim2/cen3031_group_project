@@ -588,6 +588,50 @@ textarea:hover {
 .match-row .field-error {
   grid-column: 2 / -1;
 }
+.next-round {
+  margin-top: 24px;
+}
+.next-round > .muted {
+  margin: 10px 0 0;
+}
+.panel-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 16px;
+}
+/* Pairings and standings. The second column, with names, takes the space. */
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.data-table th,
+.data-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  white-space: nowrap;
+}
+.data-table :is(th, td):nth-child(2) {
+  width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.data-table th {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.data-table abbr {
+  text-decoration: none;
+}
+/* The signed-in player's own row. */
+.data-table .own-row td {
+  background: var(--vellum-raised);
+  font-weight: 700;
+}
 .empty-state {
   text-align: center;
   padding: 55px 24px;

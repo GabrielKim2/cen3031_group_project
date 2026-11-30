@@ -137,8 +137,8 @@ result or the round changes at that same moment. The number of rounds is log2
 of the player count, rounded up: 1 for 2 players, 2 for up to 4, 3 for up to 8,
 and so on. Players meet others with the same or the nearest points, never the
 same opponent twice, and nobody gets a second bye. Implemented in `server/`
-(PBI-28/29/31). The mock pairs in standings order and can repeat opponents and
-byes.
+(PBI-28/29/31). The mock uses a simpler pairing that can allow a
+rematch.
 
 `MatchResult`: `wins1`, `wins2`, `draws` (games won by player 1, by player 2,
 and drawn games).

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, ApiError } from "../api";
-import { useApi } from "../api/useApi";
+import { allReported, isLastRound } from "../data/rounds";
 import type { Match, MatchResult, Round, Tournament } from "../types";
 
 // Results an organizer picks from, as games won: player 1 first, then
@@ -98,50 +98,43 @@ function MatchRow({
   );
 }
 
-/**
- * The button that ends a round. It asks first, because results can't be changed
- * afterward.
- */
-function AdvanceRound({
+/** Ends the round. Asks first, because results lock and it can't be undone. */
+function NextRound({
   tournamentId,
   round,
-  ready,
   onAdvanced,
 }: {
   tournamentId: string;
   round: Round;
-  ready: boolean;
-  onAdvanced: (next: Tournament, nextRound: Round) => void;
+  onAdvanced: (next: Tournament) => void;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
-  const isLast = round.number >= round.totalRounds;
-  const action = isLast
-    ? "Finish tournament"
-    : `Start round ${round.number + 1}`;
+  const ready = allReported(round);
+  const last = isLastRound(round);
+  const action = last ? "Finish tournament" : "Next round";
 
   async function advance() {
     setPending(true);
     setError("");
     try {
-      const next = await api.advanceRound(tournamentId);
-      onAdvanced(next, await api.getCurrentRound(tournamentId));
+      onAdvanced(await api.advanceRound(tournamentId));
+      setConfirming(false);
     } catch (err) {
       setError(
         err instanceof ApiError
           ? err.message
           : "Something went wrong. Please try again.",
       );
-      setConfirming(false);
     } finally {
       setPending(false);
     }
   }
 
   return (
-    <>
+    <div className="next-round">
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -150,8 +143,11 @@ function AdvanceRound({
       {confirming && ready ? (
         <div className="start-confirm" role="alert">
           <p>
-            <strong>{action}?</strong> Round {round.number} results can't be
-            changed after this.
+            <strong>
+              {last ? "Finish the tournament?" : `End round ${round.number}?`}
+            </strong>{" "}
+            You won't be able to change this round's results, and this can't be
+            undone.
           </p>
           <div className="start-confirm-actions">
             <button className="button" disabled={pending} onClick={advance}>
@@ -167,62 +163,44 @@ function AdvanceRound({
           </div>
         </div>
       ) : (
-        <button
-          className="button"
-          disabled={!ready}
-          onClick={() => setConfirming(true)}
-        >
-          {action}
-        </button>
+        <>
+          <button
+            className="button"
+            disabled={!ready}
+            onClick={() => setConfirming(true)}
+          >
+            {action}
+          </button>
+          {!ready && (
+            <p className="muted">
+              Save a result for every table before you continue.
+            </p>
+          )}
+        </>
       )}
-    </>
+    </div>
   );
 }
 
-/**
- * Organizer-only panel for entering each table's result in the current round and
- * moving on to the next one. Calls `onAdvance` with the updated tournament.
- */
+/** Organizer-only panel: enter each table's result, then end the round. */
 export default function ReportResults({
   tournament,
-  onAdvance,
+  round,
+  onSaved,
+  onAdvanced,
 }: {
   tournament: Tournament;
-  onAdvance: (next: Tournament) => void;
+  round: Round;
+  /** Called with the round returned by a save, with that result filled in. */
+  onSaved: (round: Round) => void;
+  onAdvanced: (next: Tournament) => void;
 }) {
-  const result = useApi(
-    () => api.getCurrentRound(tournament.id),
-    [tournament.id],
-  );
-  // The round from the last save or advance, newer than the one first loaded.
-  const [updated, setUpdated] = useState<Round | null>(null);
-
-  if (result.status !== "success") {
-    return (
-      <section className="panel section">
-        <h2>Report results</h2>
-        {result.status === "loading" ? (
-          <p className="muted" role="status">
-            Loading the round…
-          </p>
-        ) : (
-          <p className="form-error" role="alert">
-            {result.error.message}
-          </p>
-        )}
-      </section>
-    );
-  }
-
-  const round = updated ?? result.data;
   const toReport = round.matches.filter((m) => m.player2);
   const reported = toReport.filter((m) => m.result).length;
 
   return (
     <section className="panel section">
-      <h2>
-        Report results: round {round.number} of {round.totalRounds}
-      </h2>
+      <h2>Report results: round {round.number}</h2>
       <p>
         {reported} of {toReport.length} results reported. Scores are games won,
         in the order the players are listed.
@@ -233,19 +211,16 @@ export default function ReportResults({
             key={match.id}
             tournamentId={tournament.id}
             match={match}
-            onSaved={setUpdated}
+            onSaved={onSaved}
           />
         ))}
       </ol>
-      <AdvanceRound
+      {/* The key closes the confirm step when a new round loads. */}
+      <NextRound
         key={round.number}
         tournamentId={tournament.id}
         round={round}
-        ready={reported === toReport.length}
-        onAdvanced={(next, nextRound) => {
-          setUpdated(nextRound);
-          onAdvance(next);
-        }}
+        onAdvanced={onAdvanced}
       />
     </section>
   );
