@@ -56,14 +56,6 @@ const liveApi = {
     request<Tournament>(`/tournaments/${encodeURIComponent(id)}/start`, {
       method: "POST",
     }).then(normalizeTournament),
-  /**
-   * Organizer only. Pairs the next round, or completes the tournament after
-   * the last one. Proposed in docs/api-contract.md for PBI-29.
-   */
-  advanceRound: (id: string) =>
-    request<Tournament>(`/tournaments/${encodeURIComponent(id)}/rounds/next`, {
-      method: "POST",
-    }).then(normalizeTournament),
   /** The current round's pairings and results. 409 before the tournament starts. */
   getCurrentRound: (id: string) =>
     request<Round>(`/tournaments/${encodeURIComponent(id)}/rounds/current`),
@@ -76,6 +68,14 @@ const liveApi = {
       `/tournaments/${encodeURIComponent(id)}/matches/${encodeURIComponent(matchId)}/result`,
       { method: "POST", body: result },
     ),
+  /**
+   * Organizer only. Pairs the next round, or completes the event after the last
+   * one. 409 until every result is in. Returns the tournament with its roster.
+   */
+  advanceRound: (id: string) =>
+    request<Tournament>(`/tournaments/${encodeURIComponent(id)}/rounds/next`, {
+      method: "POST",
+    }).then(normalizeTournament),
 };
 
 export const api: typeof liveApi = apiMode === "live" ? liveApi : mockApi;

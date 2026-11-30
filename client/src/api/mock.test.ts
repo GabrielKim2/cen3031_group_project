@@ -322,6 +322,56 @@ describe("reporting results", () => {
     });
   });
 
+  // Every mock call waits 250 ms, and this makes about 20 of them.
+  it(
+    "advances through every round, then completes the tournament",
+    {
+      timeout: 20_000,
+    },
+    async () => {
+      const event = await startedTournament(4);
+      const player1Wins = { wins1: 2, wins2: 0, draws: 0 };
+      const reportAll = async () => {
+        const { matches } = await mockApi.getCurrentRound(event.id);
+        for (const m of matches) {
+          await mockApi.reportResult(event.id, m.id, player1Wins);
+        }
+      };
+
+      const first = await mockApi.getCurrentRound(event.id);
+      expect(first).toMatchObject({ number: 1, totalRounds: 2 });
+      // Refused while a result is missing.
+      await expectApiError(mockApi.advanceRound(event.id), 409);
+      await reportAll();
+
+      const next = await mockApi.advanceRound(event.id);
+      expect(next.status).toBe("in_progress");
+      const second = await mockApi.getCurrentRound(event.id);
+      expect(second.number).toBe(2);
+      // The two winners meet.
+      expect([
+        second.matches[0].player1.id,
+        second.matches[0].player2?.id,
+      ]).toEqual(first.matches.map((m) => m.player1.id));
+      await reportAll();
+
+      expect((await mockApi.advanceRound(event.id)).status).toBe("completed");
+      const standings = await mockApi.getStandings(event.id);
+      expect(standings.map((s) => s.points)).toEqual([6, 3, 3, 0]);
+      await expectApiError(mockApi.advanceRound(event.id), 409);
+      await expectApiError(
+        mockApi.reportResult(event.id, second.matches[0].id, player1Wins),
+        409,
+      );
+    },
+  );
+
+  it("lets only the organizer advance the round", async () => {
+    const event = await startedTournament(2);
+    await signUp();
+    await expectApiError(mockApi.advanceRound(event.id), 403);
+  });
+
   it("has no round before the tournament starts", async () => {
     await signUp({ role: "organizer" });
     const event = await mockApi.createTournament({

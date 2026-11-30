@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
 import { Tournament } from "../src/models/Tournament.js";
 import { registerUser } from "../src/services/auth.service.js";
-import { today } from "../src/validation/tournament.validation.js";
+import { today } from "../src/utils/today.js";
 
 // What the create form sends (see client/src/pages/Organizer.tsx).
 const input = () => ({

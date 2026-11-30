@@ -15,7 +15,10 @@ import TournamentDetail from "./pages/TournamentDetail";
 import { formats } from "./types";
 
 function Home() {
-  const tournaments = useApi(() => api.listTournaments(), []);
+  const tournaments = useApi(
+    () => api.listTournaments({ status: "upcoming" }),
+    [],
+  );
   return (
     <div className="container">
       <section className="hero">
@@ -46,7 +49,9 @@ function Home() {
           </Link>
         </div>
         <PreviewNote />
-        {tournaments.status === "success" ? (
+        {tournaments.status === "success" && !tournaments.data.length ? (
+          <p>No upcoming tournaments right now.</p>
+        ) : tournaments.status === "success" ? (
           <div className="event-grid">
             {tournaments.data.slice(0, 3).map((event) => (
               <EventCard key={event.id} event={event} />

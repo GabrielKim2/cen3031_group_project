@@ -11,7 +11,7 @@ Pages load data through a single API client (`client/src/api/`). It runs in one 
 - **mock** (default): an in-browser stand-in for the backend with the three sample events in `client/src/data/events.ts`. Register and login work; mock accounts are saved in this browser's `localStorage`, not a database.
 - **live**: requests go to the Express backend. Copy `client/.env.example` to `client/.env.local` (it sets `VITE_API_MODE=live`), start the backend on port 3001, then run `npm run dev`.
 
-The endpoints, request/response shapes, and error format are in [docs/api-contract.md](docs/api-contract.md); the shared TypeScript types are in `client/src/types.ts`. Sign-in state lives in `client/src/auth/AuthContext.tsx`: the token is saved in `localStorage`, the session is restored on reload through `GET /auth/me`, and the header shows the signed-in user with a logout button. Tournament registration, pairings, and statistics are not implemented yet.
+The endpoints, request/response shapes, and error format are in [docs/api-contract.md](docs/api-contract.md); the shared TypeScript types are in `client/src/types.ts`. Sign-in state lives in `client/src/auth/AuthContext.tsx`: the token is saved in `localStorage`, the session is restored on reload through `GET /auth/me`, and the header shows the signed-in user with a logout button. Pairings, standings, and statistics pages are not implemented yet.
 
 ## Run locally
 
@@ -52,7 +52,7 @@ To connect the backend, implement the endpoints in `docs/api-contract.md` and ru
 
 ## Backend (`server/`)
 
-Express 5 + Mongoose, plain JavaScript (ES modules). Implemented so far: `GET /api/health`, `POST /api/users/register` (PBI-2), and `GET /api/auth/me` with the `requireAuth` middleware (PBI-5), and `POST /api/auth/login` (PBI-6) with a lockout after repeated failures (`src/services/loginAttempts.js`), `POST /api/tournaments` for organizers (PBI-9/10, `src/models/Tournament.js`), `GET /api/tournaments/:id`, `GET /api/tournaments` with `format`, `status`, and `organizer` filters (PBI-13/38), `GET /api/users/me/tournaments`, `POST /api/tournaments/:id/start` (PBI-18), `GET /api/tournaments/:id/rounds/current` and `/standings` (PBI-21), and `POST /api/tournaments/:id/matches/:matchId/result` (PBI-24/26/27, `src/services/rounds.service.js`). `tests/authFlow.test.js` covers the whole auth flow end to end (PBI-8).
+Express 5 + Mongoose, plain JavaScript (ES modules). Implemented so far: `GET /api/health`, `POST /api/users/register` (PBI-2), and `GET /api/auth/me` with the `requireAuth` middleware (PBI-5), and `POST /api/auth/login` (PBI-6) with a lockout after repeated failures (`src/services/loginAttempts.js`), `POST /api/tournaments` for organizers (PBI-9/10, `src/models/Tournament.js`), `GET /api/tournaments/:id`, `GET /api/tournaments` with `format`, `status`, and `organizer` filters (PBI-13/38), `GET /api/users/me/tournaments`, registering and dropping (PBI-15/16, `src/services/registration.service.js`), `POST /api/tournaments/:id/start` (PBI-18), `GET /api/tournaments/:id/rounds/current` and `/standings` (PBI-21), `POST /api/tournaments/:id/matches/:matchId/result` (PBI-24/26/27), and `POST /api/tournaments/:id/rounds/next` (PBI-29/31, `src/services/rounds.service.js`). Swiss pairing (PBI-17/20/28) is in `src/services/pairing.js`. `tests/authFlow.test.js` covers the whole auth flow end to end (PBI-8).
 
 To run it you need a MongoDB to connect to (a local install or a MongoDB Atlas connection string):
 

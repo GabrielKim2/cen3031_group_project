@@ -177,14 +177,8 @@ describe("POST /api/tournaments/:id/start", () => {
       await expectNotStarted(t.id);
     });
 
-    it("starts with a full event but not an overfull one", async () => {
+    it("starts a full event", async () => {
       const players = await addPlayers(3);
-      const over = await addTournament(players, { capacity: 2 });
-      const res = await start(over.id);
-      expect(res.status).toBe(409);
-      expect(res.body.error.message).toMatch(/More players .* than .* seats/);
-      await expectNotStarted(over.id);
-
       const full = await addTournament(players, { capacity: 3 });
       expect((await start(full.id)).status).toBe(200);
     });

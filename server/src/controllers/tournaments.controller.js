@@ -1,4 +1,5 @@
 import {
+  advanceRound,
   getCurrentRound,
   getStandings,
   reportResult,
@@ -67,4 +68,9 @@ export async function report(req, res) {
   }
   const { id, matchId } = req.params;
   res.json(await reportResult(id, matchId, value, req.user));
+}
+
+// POST /api/tournaments/:id/rounds/next (the event's organizer only)
+export async function nextRound(req, res) {
+  res.json(await advanceRound(req.params.id, req.user));
 }

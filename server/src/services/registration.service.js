@@ -1,16 +1,12 @@
+import mongoose from "mongoose";
 import { Tournament, toTournamentJSON } from "../models/Tournament.js";
 import { AppError } from "../utils/AppError.js";
 import { isObjectId } from "../utils/objectId.js";
+import { today } from "../utils/today.js";
 
 const CLOSED = "Registration is closed because the tournament has started.";
 
-// Today as "YYYY-MM-DD" in the server's local time, to compare with the
-// text dates stored on tournaments. An event today is still open.
-function today() {
-  const d = new Date();
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
+const full = () => new AppError(409, "This tournament is full.");
 
 async function findOrFail(id) {
   if (!isObjectId(id)) throw new AppError(404, "Tournament not found.");
@@ -45,24 +41,25 @@ export async function registerPlayer(id, user) {
   if (tournament.players.some((p) => String(p) === user.id)) {
     throw new AppError(409, "You're already registered for this tournament.");
   }
-  if (tournament.players.length >= tournament.capacity) {
-    throw new AppError(409, "This tournament is full.");
-  }
+  const { players, capacity } = tournament;
+  if (players.length >= capacity) throw full();
 
-  // $addToSet never adds the same player twice. The checks above already
-  // handled full, duplicate and started; this re-checks capacity afterward
-  // in case two players grabbed the last seat at the same moment.
-  const updated = await Tournament.findOneAndUpdate(
-    { _id: id, status: "upcoming" },
+  // Checks again as it saves that the event hasn't started and the last seat is
+  // empty (with 8 seats, that players.7 doesn't exist), so two players can't
+  // both take the last seat. trusted() is needed because sanitizeFilter blocks
+  // operators like $exists. $addToSet never adds the same player twice.
+  const { matchedCount } = await Tournament.updateOne(
+    {
+      _id: id,
+      status: "upcoming",
+      [`players.${capacity - 1}`]: mongoose.trusted({ $exists: false }),
+    },
     { $addToSet: { players: user.id } },
-    { new: true },
   );
-  if (!updated) {
-    throw new AppError(409, "Registration is no longer available.");
-  }
-  if (updated.players.length > updated.capacity) {
-    await Tournament.updateOne({ _id: id }, { $pull: { players: user.id } });
-    throw new AppError(409, "This tournament is full.");
+  if (!matchedCount) {
+    // Something changed in between. Look again to say what.
+    const open = await Tournament.exists({ _id: id, status: "upcoming" });
+    throw open ? full() : new AppError(409, CLOSED);
   }
   return withRoster(id);
 }

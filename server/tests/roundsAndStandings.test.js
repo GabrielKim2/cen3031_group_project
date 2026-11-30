@@ -107,6 +107,7 @@ describe("GET .../rounds/current", () => {
     const ids = t.rounds[0].matches.map((m) => m.id);
     expect((await get(t.id, "rounds/current")).body).toEqual({
       number: 1,
+      totalRounds: 2,
       matches: [
         {
           id: ids[0],

@@ -117,7 +117,7 @@ function pairNextRound(players: Player[], previous: Round[]): Round {
 
   return {
     number: previous.length + 1,
-    // Enough rounds to leave at most one undefeated player.
+    // Same count as the server: log2 of the player count, rounded up.
     totalRounds: Math.ceil(Math.log2(players.length)),
     matches: pairs.map(([player1, player2], i): Match => ({
       id: newId(),
@@ -377,7 +377,7 @@ export const mockApi = {
     const tournament = findTournament(id);
     if (tournament.organizerId !== user.id) {
       throw new ApiError(
-        "Only this tournament's organizer can advance the round.",
+        "Only this tournament's organizer can start the next round.",
         403,
       );
     }
@@ -387,10 +387,7 @@ export const mockApi = {
     }
     const round = currentRound(id);
     if (!allReported(round)) {
-      throw new ApiError(
-        "Every match needs a result before the round can end.",
-        409,
-      );
+      throw new ApiError("Report every result in this round first.", 409);
     }
     if (isLastRound(round)) {
       tournament.status = "completed";

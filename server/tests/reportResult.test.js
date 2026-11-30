@@ -90,6 +90,7 @@ describe("reporting a result", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       number: 1,
+      totalRounds: 3,
       matches: [
         {
           id: matchId(1),
@@ -122,6 +123,7 @@ describe("reporting a result", () => {
     await report(matchId(2), score(1, 1, 1));
     const after = (await Tournament.findById(t.id)).toObject();
     before.rounds[0].matches[1].result = score(1, 1, 1);
+    before.__v += 1; // so that advancing the round notices
     expect({ ...after, updatedAt: null }).toEqual({
       ...before,
       updatedAt: null,

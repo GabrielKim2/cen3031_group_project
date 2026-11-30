@@ -15,6 +15,7 @@ const cy = { id: "cy", displayName: "Cy" };
 
 const round: Round = {
   number: 1,
+  totalRounds: 2,
   matches: [
     { id: "m1", table: 1, player1: ana, player2: ben, result: null },
     {
@@ -53,11 +54,9 @@ describe("round helpers", () => {
     expect(allReported({ ...round, matches })).toBe(true);
   });
 
-  it("handles a server that doesn't send the number of rounds", () => {
-    expect(roundLabel(round)).toBe("Round 1");
+  it("labels the round and knows which one is last", () => {
+    expect(roundLabel(round)).toBe("Round 1 of 2");
     expect(isLastRound(round)).toBe(false);
-    expect(roundLabel({ ...round, totalRounds: 2 })).toBe("Round 1 of 2");
-    expect(isLastRound({ ...round, totalRounds: 2 })).toBe(false);
-    expect(isLastRound({ ...round, totalRounds: 1 })).toBe(true);
+    expect(isLastRound({ ...round, number: 2 })).toBe(true);
   });
 });

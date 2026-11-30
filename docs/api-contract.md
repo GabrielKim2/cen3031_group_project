@@ -65,6 +65,7 @@ permanently locked. The mock API locks for 60 seconds so the demo is quick.
 | GET    | `/tournaments/:id/rounds/current`          | none                            | `200` `Round`                  |
 | GET    | `/tournaments/:id/standings`               | none                            | `200` `Standing[]`             |
 | POST   | `/tournaments/:id/matches/:matchId/result` | `MatchResult` (organizer token) | `200` `Round`                  |
+| POST   | `/tournaments/:id/rounds/next`             | (organizer token)               | `200` `Tournament` + `players` |
 
 `GET /tournaments` is public and returns every tournament, soonest date first,
 without rosters. Optional query filters narrow it, and several filters must all
@@ -100,8 +101,8 @@ with `409` `"Registration is closed because the tournament has started."`
 Starting a tournament moves its `status` from `"upcoming"` to `"in_progress"`
 and closes registration. Only that tournament's organizer can start it (`403`
 otherwise). It fails with `409` if it has already started, if fewer than 2
-players (or more than `capacity`) are registered, or if someone registers or
-drops at that same moment (trying again works). It sends no body and returns
+players are registered, or if someone registers or drops at that same moment
+(trying again works). It sends no body and returns
 the updated tournament. Starting also pairs round 1 (Swiss pairing, PBI-17),
 which `/tournaments/:id/rounds/current` returns. Implemented in `server/`
 (PBI-18).
@@ -118,15 +119,6 @@ draw, then the Swiss tiebreakers (opponents' match-win %, game-win %,
 opponents' game-win %). A bye counts as a win as soon as its round is paired.
 Implemented in `server/` (PBI-21). The mock ranks by points only.
 
-**Proposed, not in `server/` yet (PBI-28/29):**
-`POST /tournaments/:id/rounds/next` (organizer token) returns `200` with
-`Tournament` + `players`. It sends no body. If there are rounds left, it pairs
-the next one, which `/tournaments/:id/rounds/current` then returns. After the
-last round, it sets `status` to `"completed"` instead, and the standings become
-final. It fails with `403` for anyone but that tournament's organizer, and
-`409` before the tournament starts, after it is completed, or while any match
-in the current round has no result. The frontend and mock already use it.
-
 Reporting a result is organizer only (`403` for anyone but that tournament's
 organizer) and returns the updated round. Reporting again replaces the result,
 so organizers can correct mistakes. Only matches in the current round can be
@@ -136,6 +128,18 @@ completed, or if the round ends at that same moment, and `400` for a result
 that isn't possible in a best-of-three: each player has at most 2 wins, not both
 2, and 1 to 3 games in total. Implemented in `server/` (PBI-24/26/27).
 
+`/tournaments/:id/rounds/next` is organizer only (`403` for anyone but that
+tournament's organizer) and sends no body. It pairs the next round, which
+`/tournaments/:id/rounds/current` then returns, or moves `status` to
+`"completed"` if the current round was the last. It fails with `409` before the
+tournament starts, after it is completed, while any result is missing, or if a
+result or the round changes at that same moment. The number of rounds is log2
+of the player count, rounded up: 1 for 2 players, 2 for up to 4, 3 for up to 8,
+and so on. Players meet others with the same or the nearest points, never the
+same opponent twice, and nobody gets a second bye. Implemented in `server/`
+(PBI-28/29/31). The mock uses a simpler pairing that can allow a
+rematch.
+
 `MatchResult`: `wins1`, `wins2`, `draws` (games won by player 1, by player 2,
 and drawn games).
 
@@ -143,12 +147,8 @@ and drawn games).
 `player2` is `null` for a bye), `result` (`MatchResult`, or `null` until
 reported).
 
-`Round`: `number` (1, 2, …), `matches` (`Match[]`), and `totalRounds`
-(proposed with `rounds/next`; optional until the server sends it). The mock
-uses the base-2 logarithm of the player count, rounded up: 1 round for 2
-players, 2 for 3–4, 3 for 5–8. With it, the page shows "Round 1 of 3" and
-labels the last button "Finish tournament". Without it, the page shows
-"Round 1" and "Next round".
+`Round`: `number` (1, 2, …), `totalRounds` (how many the event runs), `matches`
+(`Match[]`).
 
 `Standing`: `player` (`{ id, displayName }`), `points`, `wins`, `losses`,
 `draws`.

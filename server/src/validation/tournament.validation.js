@@ -9,18 +9,12 @@ import {
   STATUSES,
 } from "../models/Tournament.js";
 import { isObjectId } from "../utils/objectId.js";
+import { today } from "../utils/today.js";
 
 // "6:30 PM": what the form's displayTime() sends.
 const TIME_PATTERN = /^(1[0-2]|[1-9]):[0-5]\d (AM|PM)$/;
 
 const isString = (v) => typeof v === "string";
-
-/** Today as "YYYY-MM-DD" in the server's time zone. */
-export function today() {
-  const now = new Date();
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
 
 // True for a real calendar date in "YYYY-MM-DD" form. The round trip through
 // Date catches impossible dates: "2026-02-30" comes back as "2026-03-02".

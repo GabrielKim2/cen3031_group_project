@@ -6,9 +6,9 @@ export function formatResult({ wins1, wins2, draws }: MatchResult) {
   return draws ? `${wins1}–${wins2}–${draws}` : `${wins1}–${wins2}`;
 }
 
-/** "Round 2 of 3", or "Round 2" when the server doesn't send the total. */
+/** "Round 2 of 3" */
 export function roundLabel({ number, totalRounds }: Round) {
-  return totalRounds ? `Round ${number} of ${totalRounds}` : `Round ${number}`;
+  return `Round ${number} of ${totalRounds}`;
 }
 
 export function findPlayerMatch(round: Round, playerId?: string) {
@@ -28,7 +28,6 @@ export function allReported(round: Round) {
   return round.matches.every((m) => m.result !== null);
 }
 
-/** False when the server doesn't say how many rounds there are. */
 export function isLastRound({ number, totalRounds }: Round) {
-  return totalRounds !== undefined && number >= totalRounds;
+  return number >= totalRounds;
 }
