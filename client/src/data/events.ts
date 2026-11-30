@@ -109,6 +109,21 @@ export const sampleTournaments: Tournament[] = [
   },
 ];
 
+export type EventPhase = "upcoming" | "in_progress" | "past";
+
+/**
+ * Where an event is in its life. This isn't the same as its status: an event
+ * that was never started keeps the status "upcoming" after its date passes.
+ * One that has started stays in progress until the organizer finishes it.
+ */
+export function eventPhase({
+  status,
+  date,
+}: Pick<Tournament, "status" | "date">): EventPhase {
+  if (status === "in_progress") return "in_progress";
+  return status === "completed" || date < today() ? "past" : "upcoming";
+}
+
 /** "2026-10-17" → "October 17, 2026". */
 export function fullDate(date: string) {
   return new Intl.DateTimeFormat("en-US", {

@@ -1,9 +1,18 @@
 import { Link } from "react-router-dom";
-import { dateLabel } from "../data/events";
+import { dateLabel, eventPhase } from "../data/events";
 import type { Tournament } from "../types";
 import { Emblem, formatEmblem } from "./Emblem";
 
+/** Upcoming events are the usual case, so they don't get a label. */
+function phaseLabel(event: Tournament) {
+  if (event.status === "completed") return "Finished";
+  const phase = eventPhase(event);
+  if (phase === "in_progress") return "In progress";
+  return phase === "past" ? "Past" : null;
+}
+
 export default function EventCard({ event }: { event: Tournament }) {
+  const label = phaseLabel(event);
   return (
     <article className="event-card">
       <div
@@ -16,7 +25,10 @@ export default function EventCard({ event }: { event: Tournament }) {
       </div>
       <div className="event-body">
         <div className="row">
-          <span className="tag">{event.format}</span>
+          <span className="tag-group">
+            <span className="tag">{event.format}</span>
+            {label && <span className="tag">{label}</span>}
+          </span>
           <span className="muted">{dateLabel(event.date)}</span>
         </div>
         <h3>
