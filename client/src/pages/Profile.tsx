@@ -4,14 +4,9 @@ import { useApi } from "../api/useApi";
 import { useAuth } from "../auth/AuthContext";
 import EventCard from "../components/EventCard";
 import { PageHeading } from "../components/PageHeading";
+import { today } from "../data/events";
+import { eventsPlayed, totalRecord } from "../data/record";
 import type { Tournament, User } from "../types";
-
-/** Today's date as YYYY-MM-DD in the user's local time zone. */
-function today() {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
 
 function AccountDetails({ user }: { user: User }) {
   return (
@@ -43,6 +38,43 @@ function AccountDetails({ user }: { user: User }) {
   );
 }
 
+/**
+ * The player's wins, losses, and draws. There's no history endpoint yet
+ * (PBI-35), so this loads the standings of each event they've played in.
+ */
+function RecordStat({
+  user,
+  tournaments,
+}: {
+  user: User;
+  tournaments: Tournament[];
+}) {
+  const ids = eventsPlayed(tournaments, user.id).map((t) => t.id);
+  const result = useApi(
+    () => Promise.all(ids.map((id) => api.getStandings(id))),
+    [user.id, ids.join()],
+  );
+
+  let value = "—";
+  let note = "Adds up your reported matches. A bye counts as a win.";
+  if (!ids.length) {
+    note = "Shows up once one of your tournaments starts.";
+  } else if (result.status === "error") {
+    note = "We couldn't load your record. Reload the page to try again.";
+  } else if (result.status === "success") {
+    const { wins, losses, draws } = totalRecord(result.data, user.id);
+    value = `${wins}–${losses}–${draws}`;
+  }
+
+  return (
+    <div className="panel">
+      <p className="muted">Record (wins–losses–draws)</p>
+      <strong className="stat-number">{value}</strong>
+      <p className="muted">{note}</p>
+    </div>
+  );
+}
+
 function Stats({
   user,
   tournaments,
@@ -51,32 +83,33 @@ function Stats({
   tournaments?: Tournament[];
 }) {
   const organizer = user.role === "organizer";
-  const upcoming = tournaments?.filter((t) => t.date >= today()).length;
+  const upcoming = tournaments?.filter(
+    (t) => t.status === "upcoming" && t.date >= today(),
+  ).length;
   const stats = [
     {
       label: organizer ? "Tournaments hosted" : "Tournaments joined",
       value: tournaments?.length,
     },
     { label: "Upcoming", value: upcoming },
-    organizer
-      ? {
-          label: "Players registered",
-          value: tournaments?.reduce((sum, t) => sum + t.playerCount, 0),
-        }
-      : // Match results arrive with pairings and standings in a later sprint.
-        { label: "Matches played", value: null },
   ];
+  if (organizer) {
+    stats.push({
+      label: "Players registered",
+      value: tournaments?.reduce((sum, t) => sum + t.playerCount, 0),
+    });
+  }
   return (
     <div className="stats-grid">
       {stats.map(({ label, value }) => (
         <div className="panel" key={label}>
           <p className="muted">{label}</p>
           <strong className="stat-number">{value ?? "—"}</strong>
-          {value === null && (
-            <p className="muted">Tracked once results are recorded.</p>
-          )}
         </div>
       ))}
+      {!organizer && tournaments && (
+        <RecordStat user={user} tournaments={tournaments} />
+      )}
     </div>
   );
 }
