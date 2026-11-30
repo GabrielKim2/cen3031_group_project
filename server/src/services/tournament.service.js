@@ -44,9 +44,12 @@ export async function getTournament(id) {
 const SOONEST_FIRST = { date: 1, createdAt: 1, _id: 1 };
 
 // Shared by both lists below. List responses leave out the roster, so nothing
-// is populated: playerCount only needs the number of stored ids.
+// is populated: playerCount only needs the number of stored ids. Rounds aren't
+// sent either, so "-rounds" tells MongoDB not to load them.
 async function findSummaries(filter) {
-  const tournaments = await Tournament.find(filter).sort(SOONEST_FIRST);
+  const tournaments = await Tournament.find(filter)
+    .select("-rounds")
+    .sort(SOONEST_FIRST);
   return tournaments.map((t) => toTournamentJSON(t));
 }
 

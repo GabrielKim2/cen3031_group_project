@@ -6,6 +6,44 @@ export const STATUSES = ["upcoming", "in_progress", "completed"];
 export const MIN_CAPACITY = 2;
 export const MAX_CAPACITY = 256;
 
+// Games won by each player in one match, plus drawn games. `_id: false` because
+// a result is just a value inside its match; nothing refers to it by id.
+const resultSchema = new mongoose.Schema(
+  {
+    wins1: { type: Number, required: true },
+    wins2: { type: Number, required: true },
+    draws: { type: Number, required: true },
+  },
+  { _id: false },
+);
+
+// One table in a round. Matches keep the _id Mongoose gives them: reporting a
+// result (PBI-24) finds its match by that id.
+const matchSchema = new mongoose.Schema({
+  table: { type: Number, required: true },
+  player1: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+    required: true,
+  },
+  // null means player 1 has a bye.
+  player2: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+    default: null,
+  },
+  // null until the organizer reports it.
+  result: { type: resultSchema, default: null },
+});
+
+const roundSchema = new mongoose.Schema(
+  {
+    number: { type: Number, required: true },
+    matches: [matchSchema],
+  },
+  { _id: false },
+);
+
 const tournamentSchema = new mongoose.Schema(
   {
     name: {
@@ -44,8 +82,11 @@ const tournamentSchema = new mongoose.Schema(
     },
     status: { type: String, enum: STATUSES, default: "upcoming" },
     // Registered players, as user ids, in sign-up order. Registration
-    // (PBI-15) adds to this list; rounds and matches come with PBI-17/21.
+    // (PBI-15) adds to this list.
     players: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+    // Empty until the organizer starts the event (PBI-18); the last one is the
+    // current round. Embedded, because a round never exists without its event.
+    rounds: [roundSchema],
   },
   { timestamps: true }, // adds createdAt and updatedAt
 );
