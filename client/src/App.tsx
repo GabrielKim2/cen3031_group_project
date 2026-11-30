@@ -7,6 +7,7 @@ import EventCard from "./components/EventCard";
 import HeroCards from "./components/HeroCards";
 import LoadState from "./components/LoadState";
 import { PageHeading, PreviewNote } from "./components/PageHeading";
+import { eventPhase, type EventPhase } from "./data/events";
 import Auth from "./pages/Auth";
 import NotFound from "./pages/NotFound";
 import Organizer from "./pages/Organizer";
@@ -15,7 +16,14 @@ import TournamentDetail from "./pages/TournamentDetail";
 import { formats } from "./types";
 
 function Home() {
-  const tournaments = useApi(() => api.listTournaments(), []);
+  const tournaments = useApi(
+    () => api.listTournaments({ status: "upcoming" }),
+    [],
+  );
+  // Events that were never started keep the "upcoming" status, so check dates.
+  const upcoming = (tournaments.data ?? []).filter(
+    (event) => eventPhase(event) === "upcoming",
+  );
   return (
     <div className="container">
       <section className="hero">
@@ -46,14 +54,16 @@ function Home() {
           </Link>
         </div>
         <PreviewNote />
-        {tournaments.status === "success" ? (
+        {tournaments.status !== "success" ? (
+          <LoadState error={tournaments.error} />
+        ) : upcoming.length ? (
           <div className="event-grid">
-            {tournaments.data.slice(0, 3).map((event) => (
+            {upcoming.slice(0, 3).map((event) => (
               <EventCard key={event.id} event={event} />
             ))}
           </div>
         ) : (
-          <LoadState error={tournaments.error} />
+          <p className="muted">No tournaments are coming up right now.</p>
         )}
       </section>
       <section className="host-banner">
@@ -72,21 +82,32 @@ function Home() {
   );
 }
 
+const phaseOptions: { value: EventPhase | "all"; label: string }[] = [
+  { value: "upcoming", label: "Upcoming" },
+  { value: "in_progress", label: "In progress" },
+  { value: "past", label: "Past" },
+  { value: "all", label: "All events" },
+];
+
 function Tournaments() {
   const [search, setSearch] = useState("");
+  const [phase, setPhase] = useState<EventPhase | "all">("upcoming");
   const [format, setFormat] = useState("All formats");
   const tournaments = useApi(() => api.listTournaments(), []);
   const filtered = (tournaments.data ?? []).filter(
     (event) =>
+      (phase === "all" || eventPhase(event) === phase) &&
       (format === "All formats" || event.format === format) &&
       `${event.name} ${event.venue}`
         .toLowerCase()
         .includes(search.toLowerCase()),
   );
+  // The API sends the oldest first. For past events, show the newest first.
+  if (phase === "past") filtered.reverse();
   return (
     <div className="container page">
       <PageHeading title="Tournaments">
-        <p>Search by event or store name, or filter by format.</p>
+        <p>Search by event or store name, or filter by status and format.</p>
       </PageHeading>
       <PreviewNote />
       <div className="filters">
@@ -98,6 +119,19 @@ function Tournaments() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
+        </label>
+        <label>
+          Status
+          <select
+            value={phase}
+            onChange={(e) => setPhase(e.target.value as EventPhase | "all")}
+          >
+            {phaseOptions.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
         </label>
         <label>
           Format
@@ -123,15 +157,16 @@ function Tournaments() {
       ) : (
         <div className="empty-state">
           <h2>No tournaments match your search.</h2>
-          <p>Try a different name, or switch the format back to all formats.</p>
+          <p>Try a different name, status, or format.</p>
           <button
             className="button"
             onClick={() => {
               setSearch("");
+              setPhase("all");
               setFormat("All formats");
             }}
           >
-            Clear filters
+            Show all events
           </button>
         </div>
       )}

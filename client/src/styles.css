@@ -349,6 +349,11 @@ button.text-link {
   padding: 1px 10px;
   border-radius: 999px;
 }
+.tag-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .event-body > p {
   font-size: 0.9rem;
   margin-bottom: 18px;
@@ -803,7 +808,7 @@ textarea[aria-invalid="true"] {
   .filters label:first-child {
     flex-basis: 100%;
   }
-  .filters label:nth-child(2) {
+  .filters label:nth-child(n + 2) {
     flex: 1;
   }
   .detail-grid {
