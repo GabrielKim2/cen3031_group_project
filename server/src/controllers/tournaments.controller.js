@@ -1,6 +1,7 @@
 import {
   getCurrentRound,
   getStandings,
+  reportResult,
   startTournament,
 } from "../services/rounds.service.js";
 import {
@@ -11,6 +12,7 @@ import {
 import { AppError } from "../utils/AppError.js";
 import {
   validateCreateTournament,
+  validateMatchResult,
   validateTournamentFilters,
 } from "../validation/tournament.validation.js";
 
@@ -51,4 +53,18 @@ export async function currentRound(req, res) {
 // GET /api/tournaments/:id/standings (public)
 export async function standings(req, res) {
   res.json(await getStandings(req.params.id));
+}
+
+// POST /api/tournaments/:id/matches/:matchId/result (the event's organizer only)
+export async function report(req, res) {
+  const { value, errors } = validateMatchResult(req.body);
+  if (Object.keys(errors).length) {
+    throw new AppError(
+      400,
+      "That isn't a possible best-of-three result.",
+      errors,
+    );
+  }
+  const { id, matchId } = req.params;
+  res.json(await reportResult(id, matchId, value, req.user));
 }
