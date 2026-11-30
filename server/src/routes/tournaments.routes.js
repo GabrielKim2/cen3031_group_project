@@ -1,5 +1,10 @@
 import { Router } from "express";
-import { create, list, show } from "../controllers/tournaments.controller.js";
+import {
+  create,
+  list,
+  show,
+  start,
+} from "../controllers/tournaments.controller.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { requireRole } from "../middleware/requireRole.js";
 
@@ -14,3 +19,12 @@ tournamentsRouter.post("/", requireAuth, requireRole("organizer"), create);
 
 // Anyone can view an event, signed in or not.
 tournamentsRouter.get("/:id", show);
+
+// requireRole stops players here. The service then checks that this organizer
+// owns this event, which needs the database.
+tournamentsRouter.post(
+  "/:id/start",
+  requireAuth,
+  requireRole("organizer"),
+  start,
+);

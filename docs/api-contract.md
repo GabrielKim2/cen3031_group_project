@@ -98,10 +98,12 @@ with `409` `"Registration is closed because the tournament has started."`
 
 Starting a tournament moves its `status` from `"upcoming"` to `"in_progress"`
 and closes registration. Only that tournament's organizer can start it (`403`
-otherwise). It fails with `409` if it has already started, or if fewer than 2
-players are registered. It sends no body and returns the updated tournament.
-Starting also pairs round 1 (Swiss pairing, PBI-17), which
-`/tournaments/:id/rounds/current` returns.
+otherwise). It fails with `409` if it has already started, if fewer than 2
+players (or more than `capacity`) are registered, or if someone registers or
+drops at that same moment (trying again works). It sends no body and returns
+the updated tournament. Starting also pairs round 1 (Swiss pairing, PBI-17),
+which `/tournaments/:id/rounds/current` returns. Implemented in `server/`
+(PBI-18).
 
 `/tournaments/:id/rounds/current` returns the current round's pairings and
 results. Anyone can read it. It fails with `409` before the tournament starts.

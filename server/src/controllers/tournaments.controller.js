@@ -1,3 +1,4 @@
+import { startTournament } from "../services/rounds.service.js";
 import {
   createTournament,
   getTournament,
@@ -26,6 +27,11 @@ export async function create(req, res) {
   }
   const tournament = await createTournament(value, req.user);
   res.status(201).json(tournament);
+}
+
+// POST /api/tournaments/:id/start (the event's organizer only)
+export async function start(req, res) {
+  res.json(await startTournament(req.params.id, req.user));
 }
 
 // GET /api/tournaments/:id (public)
